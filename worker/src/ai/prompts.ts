@@ -13,7 +13,7 @@ Return ONLY a JSON object, no prose:
 {"items":[{"name":string,"brand":string,"search":string,"qty":number,"unit":string,"grams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"confidence":number}],"notes":string}
 
 - name: plain words, with the Indian name where relevant, e.g. "Toor dal (arhar)".
-- brand: the restaurant or brand the user named for this item, else "".
+- brand: the restaurant or brand the user named for this item, written out in full ("California Burrito", never "Cali B"), else "".
 - search: 1-4 words to look it up in a food database, e.g. "toor dal", "chapati", "paneer butter masala", "boiled egg".
 - qty and unit: as a person would say it, e.g. 2 "rotis", 1 "katori", 1 "glass".
 - confidence: 0 to 1, how sure you are of the item and its amount.
