@@ -12,7 +12,7 @@ import { Settings } from './features/settings/Settings'
 import { Today } from './features/today/Today'
 import { maybeRunCheckin, type CheckinOutcome } from './lib/actions'
 import type { ServerConfig } from './lib/api'
-import { loadFoodDb } from './lib/foodIndex'
+import { warmFoodSearch } from './lib/foodIndex'
 import { fmt } from './lib/nutrients'
 import { importAll, startAutoSync, syncNow } from './lib/sync'
 
@@ -36,7 +36,7 @@ export default function App() {
   useEffect(() => {
     // Ask iOS/browsers not to evict our data under storage pressure.
     void navigator.storage?.persist?.()
-    void loadFoodDb().catch(() => {}) // warm the search index
+    void warmFoodSearch().catch(() => {}) // build the search index in the background
     return startAutoSync()
   }, [])
 
