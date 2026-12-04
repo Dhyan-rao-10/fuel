@@ -124,7 +124,10 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 2. The Worker tries the models in `AI_CHAIN` (in `worker/wrangler.jsonc`) in order. If one has hit its daily limit, the Worker skips it until midnight UTC and tries the next.
 3. The model names each food and its portion.
 4. The app looks each food up in its database and uses the database's nutrition when it is close to the AI's guess. When nothing matches, for example paneer butter masala, it keeps the AI's estimate and marks it **AI**.
-5. Every item appears on a review screen before anything is logged.
+5. Every item appears on a review screen before anything is logged. The −25 g / +25 g / ½× / 2× buttons fix portions in one tap.
+6. The app remembers your corrections. Next time the AI names the same dish, it starts from the food you matched it to (marked "your pick last time"), and offers the grams you logged last time.
+
+**Is the AI working?** Open **Settings → Server, AI and backup** and tap **Test each AI now**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
 
 To find which model is most accurate **on your food**, run the benchmark:
 
@@ -170,11 +173,13 @@ That serves the app at http://127.0.0.1:8787 using `worker/.dev.vars`. In anothe
 cd app; npm run dev
 ```
 
-Run the tests:
+Run every check (type checks, then the app and Worker tests):
 
 ```powershell
-cd app; npx vitest run
+npm run check
 ```
+
+The Worker tests run the real migrations on Node's built-in SQLite, so they need Node 22.5 or newer.
 
 The iPhone camera only works over HTTPS. To test barcode scanning on the phone, deploy: it takes about 30 seconds and is free.
 
@@ -199,6 +204,43 @@ When building the food database, some INDB rows are dropped on purpose:
 - *npm warns about install scripts for workerd or esbuild.* Run `npm rebuild` inside `worker`.
 - *"Backup failed: 401".* The token in the app doesn't match `APP_TOKEN`. Paste it again in Settings.
 - *Every AI provider failed.* Check **Settings → Server, AI and backup**. "no key" means that secret wasn't set, and "limit hit today" resets at 05:30 IST.
+
+## 8. Versions and rolling back
+
+Every change is a git commit in the private GitHub repo `Dhyan-rao-10/fuel`, and each version that went live has a tag (`git tag` lists them; `v1-baseline` is the version from before the improvements).
+
+**The app broke after an update?** Roll the live site back first (takes seconds, no rebuild), then fix the code:
+
+```powershell
+cd worker; npx wrangler deployments list
+```
+
+```powershell
+cd worker; npx wrangler rollback <version-id>
+```
+
+**Undo a change in the code:** `git revert <commit>` makes a new commit that undoes it; then deploy again. To look at an old version without losing anything: `git switch --detach v1-baseline`, and `git switch main` to come back.
+
+**Your logged data** isn't touched by any of this: it lives on the phone and in D1. D1 also keeps 30 days of history, so the database itself can be restored to an earlier minute:
+
+```powershell
+cd worker; npx wrangler d1 time-travel restore fuel --timestamp=2026-12-04T10:00:00+05:30
+```
+
+## 9. Automatic deploys (GitHub Actions)
+
+Every push to GitHub runs the type checks, tests, lint and a build (`.github/workflows/ci.yml`). Pushes to `main` can also deploy to Cloudflare, once GitHub has a Cloudflare token. Until then that step is skipped, so nothing deploys without you.
+
+To turn it on (about 3 minutes):
+
+1. In the Cloudflare dashboard, go to **My Profile → API Tokens → Create Token** and use the **Edit Cloudflare Workers** template. Add one more permission: **Account → D1 → Edit**. Create it and copy the token.
+2. Run this, and paste the token when it asks:
+
+```powershell
+gh secret set CLOUDFLARE_API_TOKEN --repo Dhyan-rao-10/fuel
+```
+
+From then on, `git push` to `main` tests, applies database migrations and deploys. A failed test stops the deploy.
 
 ## Data sources and credits
 
