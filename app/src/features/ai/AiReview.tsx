@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
 import { cx } from '../../lib/cx'
-import { MEALS, newId, type Food, type Meal } from '../../db/db'
+import { MEALS, newId, save, type CustomFood, type Food, type Meal } from '../../db/db'
 import { logFood } from '../../lib/actions'
 import { loadMemory, recall, remember } from '../../lib/aiMemory'
-import type { AiItem, AiMeal } from '../../lib/api'
+import { lookupDish, type AiItem, type AiMeal } from '../../lib/api'
 import { bestMatch } from '../../lib/foodIndex'
 import { labelledGrams } from '../../lib/portions'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
+import { listedFood } from '../../lib/restaurant'
 import { SearchPanel } from '../add/SearchPanel'
 
 interface Row {
@@ -20,6 +21,8 @@ interface Row {
   lastGrams?: number
   /** The match came from your own earlier correction. */
   remembered?: boolean
+  /** A restaurant dish you named: its listed nutrition, looked up online. */
+  web?: { status: 'loading' | 'found' | 'none'; source?: string; url?: string; note?: string; reason?: string }
 }
 
 function aiFood(item: AiItem): Food {
@@ -60,6 +63,8 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
       const lastGrams = learned && Math.abs(learned.grams - grams) > Math.max(10, grams * 0.1) ? learned.grams : undefined
       // You corrected this dish before: start from what you chose then.
       if (learned?.food) return { ai, match: learned.food, use: 'db', grams, include: true, lastGrams, remembered: true }
+      // A restaurant dish: its listed nutrition is looked up online below; until then, the AI's estimate.
+      if (ai.brand) return { ai, use: 'ai', grams, include: true, lastGrams, web: { status: 'loading' } }
       const hit = await bestMatch(ai.search || ai.name, ai.grams > 0 ? (ai.kcal / ai.grams) * 100 : undefined).catch(() => undefined)
       const match = hit?.food
       // Trust the match only if it is in the same ballpark as the AI's estimate.
@@ -69,7 +74,21 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
       // "1 scoop" of a food with a labelled scoop: trust the label's weight over the AI's guess.
       const labelled = use === 'db' && match ? labelledGrams(match, ai.qty, ai.unit) : undefined
       return { ai, match, use, grams: labelled ?? grams, include: true, lastGrams }
-    }))).then((r) => !cancelled && setRows(r))
+    }))).then((r) => {
+      if (cancelled) return
+      setRows(r)
+      r.forEach((row, i) => {
+        if (row.web?.status !== 'loading') return
+        const done = (patch: Partial<Row>) => !cancelled && setRows((rs) => rs && rs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+        lookupDish(row.ai.brand!, row.ai.name)
+          .then((l) => {
+            if (!l.found) return done({ web: { status: 'none', reason: l.reason } })
+            const food = listedFood(l, row.ai.grams)
+            done({ match: food, use: 'db', grams: food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note } })
+          })
+          .catch(() => done({ web: { status: 'none', reason: "Couldn't reach the server to look it up." } }))
+      })
+    })
     return () => { cancelled = true }
   }, [result])
 
@@ -84,6 +103,8 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
     setBusy(true)
     for (const r of included) {
       const food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
+      // Keep restaurant dishes found online in your foods, so search finds them next time.
+      if (food.source === 'web') await save<CustomFood>('foods', { ...food })
       await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
     }
     // Only a match you turned down counts as preferring the AI; no match at all is not a preference.
@@ -122,7 +143,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
             <Card key={i} className={cx(!r.include && 'opacity-50')}>
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium">{r.ai.name}</div>
+                  <div className="font-medium">{r.ai.brand && <span className="text-muted">{r.ai.brand} · </span>}{r.ai.name}</div>
                   <div className="text-xs text-muted">
                     AI: {r.ai.qty} {r.ai.unit} ≈ {fmt(r.ai.grams)} g · {fmt(r.ai.kcal)} kcal · {Math.round(r.ai.confidence * 100)}% sure
                   </div>
@@ -136,7 +157,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
                   className="flex-1"
                   value={r.use}
                   onChange={(use) => (use === 'db' && !r.match ? setPicking(i) : update(i, { use }))}
-                  options={[{ value: 'db', label: 'Database' }, { value: 'ai', label: 'AI estimate' }]}
+                  options={[{ value: 'db', label: r.match?.source === 'web' ? 'Restaurant' : 'Database' }, { value: 'ai', label: 'AI estimate' }]}
                 />
               </div>
               {r.use === 'db' && r.match && (
@@ -148,6 +169,19 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
                   </span>
                   <span className="text-accent">Change</span>
                 </button>
+              )}
+
+              {r.web?.status === 'loading' && (
+                <p className="mt-2 flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" /> Looking up {r.ai.brand}'s listed nutrition…</p>
+              )}
+              {r.web?.status === 'found' && r.use === 'db' && r.match?.source === 'web' && (
+                <p className="mt-1 text-xs text-muted">
+                  Listed by {r.web.url ? <a href={r.web.url} target="_blank" rel="noreferrer" className="text-accent">{r.web.source}</a> : r.web.source}
+                  {r.web.note && ` · ${r.web.note}`}
+                </p>
+              )}
+              {r.web?.status === 'none' && (
+                <p className="mt-2 text-xs text-muted">{r.web.reason ?? `No listing found online for this ${r.ai.brand} item.`} Using the AI's estimate.</p>
               )}
 
               <div className="mt-3 flex items-center gap-3">

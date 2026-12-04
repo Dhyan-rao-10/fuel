@@ -10,7 +10,8 @@ export const MEALS: { id: Meal; label: string }[] = [
   { id: 'dinner', label: 'Dinner' },
 ]
 
-export type FoodSource = 'indb' | 'usda' | 'off' | 'custom' | 'label' | 'recipe' | 'ai' | 'quick'
+/** `web`: a restaurant or brand dish's listed nutrition, found online. */
+export type FoodSource = 'indb' | 'usda' | 'off' | 'custom' | 'label' | 'recipe' | 'ai' | 'quick' | 'web'
 
 export interface Portion {
   label: string

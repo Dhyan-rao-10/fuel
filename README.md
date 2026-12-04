@@ -43,6 +43,7 @@ npm install --prefix worker
 | Gemini API key | https://aistudio.google.com/apikey | Yes: the main photo model |
 | Groq API key | https://console.groq.com/keys | Yes: a fast backup with a large free allowance |
 | OpenRouter key | https://openrouter.ai/settings/keys | Optional: one more fallback |
+| Tavily API key | https://app.tavily.com | Recommended: looks up restaurant dishes on the web (free: 1,000 searches a month, no card) |
 
 Free limits change without notice, so none are promised here. The app shows how many AI uses each provider has had today under **Settings → Server, AI and backup**. On free tiers your photos may be used to improve the models, which you said is fine.
 
@@ -96,6 +97,10 @@ npx wrangler secret put GROQ_API_KEY
 npx wrangler secret put OPENROUTER_API_KEY
 ```
 
+```powershell
+npx wrangler secret put TAVILY_API_KEY
+```
+
 Build the app and deploy. It prints your address, `https://fuel.<your-subdomain>.workers.dev`.
 
 ```powershell
@@ -125,7 +130,8 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 3. The model names each food and its portion.
 4. The app looks each food up in its database and uses the database's nutrition when it is close to the AI's guess. When nothing matches, for example paneer butter masala, it keeps the AI's estimate and marks it **AI**.
 5. Every item appears on a review screen before anything is logged. The −25 g / +25 g / ½× / 2× buttons fix portions in one tap.
-6. The app remembers your corrections. Next time the AI names the same dish, it starts from the food you matched it to (marked "your pick last time"), and offers the grams you logged last time.
+6. **Restaurant food.** Say or type the restaurant with the dish, for example "Cali B Mexican paneer rice bowl, regular". The AI keeps that dish whole and names the restaurant. The Worker then searches the web (Tavily) for the restaurant's listed nutrition, and the app uses those numbers, marked **Restaurant**, with a link to where they came from. It never makes numbers up: if nothing is listed, you get the AI's estimate. Each dish is saved in your foods, so the next time it's found instantly and offline. Each lookup is also kept on the server for 30 days, so it uses only one search. Without a `TAVILY_API_KEY` the review screen says the lookup is off and uses the AI's estimate. The AI's own guess can be far off: in testing it guessed 450 kcal for a bowl listed at 792.
+7. The app remembers your corrections. Next time the AI names the same dish, it starts from the food you matched it to (marked "your pick last time"), and offers the grams you logged last time.
 
 **Is the AI working?** Open **Settings → Server, AI and backup** and tap **Test each AI now**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
 

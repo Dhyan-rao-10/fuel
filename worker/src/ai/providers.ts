@@ -62,6 +62,9 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
   }
 }
 
+/** Gemini 2.x models take a thinking budget; Gemini 3 and later take a thinking level. */
+const thinking = (model: string) => (/gemini-2\./.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' })
+
 async function gemini(spec: ProviderSpec, req: AiRequest, key: string): Promise<string> {
   const parts: unknown[] = []
   if (req.image) parts.push({ inline_data: { mime_type: req.image.mime, data: req.image.data } })
@@ -74,7 +77,7 @@ async function gemini(spec: ProviderSpec, req: AiRequest, key: string): Promise<
       contents: [{ role: 'user', parts }],
       // Flash models think at "medium" by default, which made even tiny requests take 30 s or more.
       // Naming foods and estimating portions doesn't need long reasoning.
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: thinking(spec.model) },
     },
     req.timeoutMs,
   )) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
@@ -121,12 +124,19 @@ async function workersAi(spec: ProviderSpec, req: AiRequest, ai: Ai): Promise<st
   return typeof r === 'string' ? r : JSON.stringify(r)
 }
 
-/** Fake provider for tests: "ratelimit" 429s, "busy" is overloaded, "fail" errors, "garbage" returns non-JSON, "ok" returns a meal. */
+/** Fake provider for tests: "ratelimit" 429s, "busy" is overloaded, "fail" errors, "garbage" returns non-JSON, "ok" returns a meal, "restaurant" a named restaurant dish, "dish"/"nodish" a web lookup. */
 function mock(spec: ProviderSpec): string {
   if (spec.model === 'ratelimit') throw new RateLimitError('mock rate limit')
   if (spec.model === 'fail') throw new ProviderError('mock failure')
   if (spec.model === 'busy') throw new ProviderError('HTTP 503: mock overloaded')
   if (spec.model === 'garbage') return 'sorry, I cannot help'
+  if (spec.model === 'dish') {
+    return JSON.stringify({ found: true, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular', servingGrams: 450, kcal: 792, protein: 36, carbs: 98, fat: 31, fiber: null, source: 'FatSecret India', url: 'https://www.fatsecret.co.in/calories-nutrition/california-burrito/mexican-paneer-rice-bowl/1-serving', note: '' })
+  }
+  if (spec.model === 'nodish') return JSON.stringify({ found: false })
+  if (spec.model === 'restaurant') {
+    return JSON.stringify({ items: [{ name: 'Mexican Paneer Rice Bowl (Regular)', brand: 'California Burrito', search: 'paneer rice bowl', qty: 1, unit: 'bowl', grams: 350, kcal: 450, protein: 20, carbs: 55, fat: 15, confidence: 0.9 }], notes: 'Mock restaurant meal' })
+  }
   return JSON.stringify({
     items: [
       { name: 'Chapati', search: 'chapati', qty: 2, unit: 'rotis', grams: 80, kcal: 240, protein: 7, carbs: 40, fat: 5, fiber: 4, confidence: 0.8 },

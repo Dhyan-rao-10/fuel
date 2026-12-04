@@ -53,6 +53,8 @@ const num = z.coerce.number().finite().nonnegative()
 
 export const aiItemSchema = z.object({
   name: z.string().min(1),
+  /** Restaurant or brand you named ("California Burrito"); looked up on the web. */
+  brand: z.string().nullish().transform((v) => v?.trim() || undefined),
   /** Short name to look up in the food database. */
   search: z.string().optional().default(''),
   qty: num.optional().default(1),
@@ -90,6 +92,32 @@ export type AiLabel = z.infer<typeof aiLabelSchema>
 export interface AiImage {
   mime: string
   data: string // base64, no data: prefix
+}
+
+const optNumber = num.nullish().transform((v) => v ?? undefined)
+export const dishLookupSchema = z.union([
+  z.object({
+    found: z.literal(true),
+    name: z.string(),
+    brand: z.string(),
+    size: z.string().nullish().transform((v) => v ?? undefined),
+    servingGrams: optNumber,
+    kcal: num,
+    protein: num,
+    carbs: num,
+    fat: num,
+    fiber: optNumber,
+    source: z.string(),
+    url: z.string().nullish().transform((v) => v ?? undefined),
+    note: z.string().optional(),
+  }),
+  z.object({ found: z.literal(false), reason: z.string().optional() }),
+])
+export type DishLookup = z.infer<typeof dishLookupSchema>
+
+/** A restaurant or brand dish's listed nutrition, found on the web by the Worker. */
+export async function lookupDish(brand: string, dish: string): Promise<DishLookup> {
+  return dishLookupSchema.parse(await api('/api/ai/lookup', { method: 'POST', json: { brand, dish } }))
 }
 
 export async function aiMealFromPhoto(image: AiImage, note?: string): Promise<AiMeal> {

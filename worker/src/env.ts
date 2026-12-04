@@ -9,6 +9,8 @@ export interface Env {
   GEMINI_API_KEY?: string
   GROQ_API_KEY?: string
   OPENROUTER_API_KEY?: string
+  /** Web search for restaurant and brand dishes (tavily.com, free plan). */
+  TAVILY_API_KEY?: string
   /** Local testing only: enables the fake "mock" provider. */
   ALLOW_MOCK?: string
 }

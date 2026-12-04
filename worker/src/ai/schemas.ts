@@ -6,6 +6,8 @@ const optNum = z.union([num, z.null()]).optional()
 export const mealSchema = z.object({
   items: z.array(z.object({
     name: z.string().min(1),
+    /** Restaurant or brand the user named; the app looks these up on the web. */
+    brand: z.string().nullable().optional(),
     search: z.string().optional(),
     qty: num.optional(),
     unit: z.string().optional(),

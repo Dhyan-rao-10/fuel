@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { AllProvidersFailed, runChain, testProviders, usageReport } from './ai/chain'
+import { lookupDish, lookupRequestSchema } from './ai/lookup'
 import { LABEL_SYSTEM, MEAL_SYSTEM, mealUserText } from './ai/prompts'
 import { imageSchema, labelSchema, mealSchema } from './ai/schemas'
 import type { Env } from './env'
@@ -59,6 +60,17 @@ app.post('/api/ai/label', async (c) => {
     const { data, provider } = await runChain(c.env, { system: LABEL_SYSTEM, text: 'Read this nutrition label.', image: b.image }, labelSchema)
     if ('error' in data) return c.json({ error: "Couldn't read a nutrition table in that photo. Try a closer, straighter shot." }, 422)
     return c.json({ ...data, provider })
+  } catch (e) {
+    return aiError(e)
+  }
+})
+
+// A restaurant or brand dish named by the user: its listed nutrition from the web.
+app.post('/api/ai/lookup', async (c) => {
+  const b = await body(c, lookupRequestSchema)
+  if (b instanceof Response) return b
+  try {
+    return c.json(await lookupDish(c.env, b.brand, b.dish))
   } catch (e) {
     return aiError(e)
   }

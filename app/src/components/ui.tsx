@@ -171,7 +171,7 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 export function SourceTag({ source }: { source: string }) {
   const map: Record<string, string> = {
-    indb: 'Indian DB', usda: 'USDA', off: 'Barcode', custom: 'Mine', label: 'Label', recipe: 'Recipe', ai: 'AI estimate', quick: 'Quick add',
+    indb: 'Indian DB', usda: 'USDA', off: 'Barcode', custom: 'Mine', label: 'Label', recipe: 'Recipe', ai: 'AI estimate', quick: 'Quick add', web: 'Restaurant',
   }
   return <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{map[source] ?? source}</span>
 }
