@@ -3,6 +3,7 @@ import { Button, Card, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Sp
 import { cx } from '../../lib/cx'
 import { MEALS, newId, type Food, type Meal } from '../../db/db'
 import { logFood } from '../../lib/actions'
+import { loadMemory, recall, remember } from '../../lib/aiMemory'
 import type { AiItem, AiMeal } from '../../lib/api'
 import { bestMatch } from '../../lib/foodIndex'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
@@ -14,6 +15,10 @@ interface Row {
   use: 'db' | 'ai'
   grams: number
   include: boolean
+  /** Grams you logged for this dish last time, offered as a one-tap fix when the AI's guess differs. */
+  lastGrams?: number
+  /** The match came from your own earlier correction. */
+  remembered?: boolean
 }
 
 function aiFood(item: AiItem): Food {
@@ -48,14 +53,19 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all(result.items.map(async (ai): Promise<Row> => {
+    void loadMemory().catch(() => ({})).then((mem) => Promise.all(result.items.map(async (ai): Promise<Row> => {
+      const grams = Math.round(ai.grams)
+      const learned = recall(mem, ai.name, ai.search)
+      const lastGrams = learned && Math.abs(learned.grams - grams) > Math.max(10, grams * 0.1) ? learned.grams : undefined
+      // You corrected this dish before: start from what you chose then.
+      if (learned?.food) return { ai, match: learned.food, use: 'db', grams, include: true, lastGrams, remembered: true }
       const hit = await bestMatch(ai.search || ai.name, ai.grams > 0 ? (ai.kcal / ai.grams) * 100 : undefined).catch(() => undefined)
       const match = hit?.food
       // Trust the match only if it is in the same ballpark as the AI's estimate.
       const dbKcal = match ? scale(match.per100, ai.grams).kcal ?? 0 : 0
       const plausible = match && ai.kcal > 0 && dbKcal / ai.kcal > 0.5 && dbKcal / ai.kcal < 2
-      return { ai, match, use: plausible ? 'db' : 'ai', grams: Math.round(ai.grams), include: true }
-    })).then((r) => !cancelled && setRows(r))
+      return { ai, match, use: learned?.useAi || !plausible ? 'ai' : 'db', grams, include: true, lastGrams }
+    }))).then((r) => !cancelled && setRows(r))
     return () => { cancelled = true }
   }, [result])
 
@@ -72,6 +82,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
       const food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
       await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
     }
+    await remember(included.map((r) => ({ names: [r.ai.name, r.ai.search], food: r.match, useAi: r.use === 'ai', grams: r.grams }))).catch(() => {})
     onDone(included.length)
   }
 
@@ -124,7 +135,10 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
               {r.use === 'db' && r.match && (
                 <button onClick={() => setPicking(i)} className="mt-2 flex w-full items-center gap-2 text-left text-sm">
                   <SourceTag source={r.match.source} />
-                  <span className="min-w-0 flex-1 truncate">{r.match.name}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {r.match.name}
+                    {r.remembered && <span className="text-muted"> · your pick last time</span>}
+                  </span>
                   <span className="text-accent">Change</span>
                 </button>
               )}
@@ -139,6 +153,11 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
               <div className="mt-2">
                 <QuickAdjust value={r.grams} onChange={(g) => update(i, { grams: g })} grams />
               </div>
+              {r.lastGrams != null && r.lastGrams !== r.grams && (
+                <button className="mt-2 text-sm text-accent" onClick={() => update(i, { grams: r.lastGrams! })}>
+                  Use {r.lastGrams} g, like last time
+                </button>
+              )}
             </Card>
           )
         })}
