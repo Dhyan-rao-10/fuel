@@ -73,6 +73,12 @@ const MOCK_RESULTS: SearchResult[] = [{
   content: 'Cals 792 Fat 31g Carbs 98g Prot 36g',
 }]
 
+/** Models often write 0 for a value the listing doesn't give; an unknown weight or fibre is not zero. */
+function tidy(l: Lookup): Lookup {
+  if (!l.found) return l
+  return { ...l, servingGrams: l.servingGrams || null, fiber: l.fiber || null }
+}
+
 export type LookupResult = Lookup & { provider?: string; cached?: boolean; reason?: string }
 
 export async function lookupDish(env: Env, brand: string, dish: string): Promise<LookupResult> {
@@ -81,7 +87,7 @@ export async function lookupDish(env: Env, brand: string, dish: string): Promise
   const row = await env.DB.prepare('SELECT data, fetched_at FROM dish_lookups WHERE key = ?').bind(key).first<{ data: string; fetched_at: number }>()
   if (row) {
     const hit = lookupSchema.safeParse(JSON.parse(row.data))
-    if (hit.success && Date.now() - row.fetched_at < (hit.data.found ? FOUND_TTL : MISSING_TTL)) return { ...hit.data, cached: true }
+    if (hit.success && Date.now() - row.fetched_at < (hit.data.found ? FOUND_TTL : MISSING_TTL)) return { ...tidy(hit.data), cached: true }
   }
   // Local testing: TAVILY_API_KEY=mock with ALLOW_MOCK=1 returns one canned listing.
   const results = env.ALLOW_MOCK === '1' && env.TAVILY_API_KEY === 'mock' ? MOCK_RESULTS : await webSearch(env.TAVILY_API_KEY, `${brand} ${dish} nutrition calories protein carbs fat`)
@@ -90,8 +96,9 @@ export async function lookupDish(env: Env, brand: string, dish: string): Promise
   if (results.length) {
     const text = `Restaurant or brand: ${brand}\nItem (with size if given): ${dish}\n\nSearch results:\n` +
       results.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.content.slice(0, 1200)}`).join('\n\n')
-    const out = await runChain(env, { system: LOOKUP_SYSTEM, text }, lookupSchema)
-    data = out.data
+    // A quick extraction: an AI that hangs is skipped after 12 s instead of 30.
+    const out = await runChain(env, { system: LOOKUP_SYSTEM, text, timeoutMs: 12_000 }, lookupSchema)
+    data = tidy(out.data)
     provider = out.provider
     // Only cite a page that was actually in the results.
     if (data.found && !results.some((r) => r.url === data.url)) data = { ...data, url: null }

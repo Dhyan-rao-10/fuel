@@ -63,7 +63,7 @@ export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>
       break
     }
     try {
-      const raw = await callProvider(spec, { ...req, timeoutMs: Math.min(30_000, left) }, env)
+      const raw = await callProvider(spec, { ...req, timeoutMs: Math.min(req.timeoutMs ?? 30_000, left) }, env)
       const parsed = schema.safeParse(extractJson(raw))
       if (!parsed.success) throw new ProviderError(`unexpected JSON shape: ${parsed.error.issues[0]?.message ?? ''}`)
       await record(env, spec, 'ok')

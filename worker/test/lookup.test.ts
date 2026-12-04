@@ -36,6 +36,12 @@ describe('dish lookup', () => {
     expect(search).toHaveBeenCalledTimes(1)
   })
 
+  it('treats a 0 weight or fibre as not listed', async () => {
+    stubSearch([LISTING])
+    const { json } = await ask(env({ TAVILY_API_KEY: 'tvly-test', AI_CHAIN: 'mock:dishzero' }))
+    expect(json).toMatchObject({ found: true, servingGrams: null, fiber: null })
+  })
+
   it('drops a cited link that was not in the search results', async () => {
     stubSearch(['https://example.com/other-page'])
     const { json } = await ask(env({ TAVILY_API_KEY: 'tvly-test' }))

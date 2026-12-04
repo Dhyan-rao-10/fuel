@@ -134,6 +134,9 @@ function mock(spec: ProviderSpec): string {
     return JSON.stringify({ found: true, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular', servingGrams: 450, kcal: 792, protein: 36, carbs: 98, fat: 31, fiber: null, source: 'FatSecret India', url: 'https://www.fatsecret.co.in/calories-nutrition/california-burrito/mexican-paneer-rice-bowl/1-serving', note: '' })
   }
   if (spec.model === 'nodish') return JSON.stringify({ found: false })
+  if (spec.model === 'dishzero') {
+    return JSON.stringify({ found: true, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular', servingGrams: 0, kcal: 792, protein: 36, carbs: 98, fat: 31, fiber: 0, source: 'FatSecret India', url: null, note: '' })
+  }
   if (spec.model === 'restaurant') {
     return JSON.stringify({ items: [{ name: 'Mexican Paneer Rice Bowl (Regular)', brand: 'California Burrito', search: 'paneer rice bowl', qty: 1, unit: 'bowl', grams: 350, kcal: 450, protein: 20, carbs: 55, fat: 15, confidence: 0.9 }], notes: 'Mock restaurant meal' })
   }
