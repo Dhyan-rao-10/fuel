@@ -7,13 +7,15 @@ import { runChain } from './chain'
 export const LOOKUP_SYSTEM = `You find the published nutrition of one specific restaurant or packaged-brand food from web search results.
 Use ONLY numbers stated in the results given to you. Never estimate or invent: if no result lists this item's nutrition, return {"found":false}.
 Prefer, in order: the brand's own nutrition page or menu; a delivery app listing (Swiggy, Zomato); a food database entry for that exact item (FatSecret, HealthifyMe, MyFitnessPal, Nutritionix).
+The user is in India: prefer the Indian menu and Indian listings, since recipes and sizes differ by country.
 Match the exact item and the size asked for (regular, large, small, half). If only another size is listed, scale it and say so in "note".
 
 Return ONLY a JSON object, no prose:
-{"found":true,"name":string,"brand":string,"size":string|null,"servingGrams":number|null,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number|null,"source":string,"url":string|null,"note":string}
+{"found":true,"name":string,"brand":string,"size":string|null,"servingGrams":number|null,"pieces":number|null,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number|null,"source":string,"url":string|null,"note":string}
 
 - Nutrition is for one serving of the size asked for, not per 100 g.
 - servingGrams: weight of that serving if listed, else null.
+- pieces: how many slices or pieces that serving has, for food eaten by the slice or piece (a medium pizza, momos, wings), else null.
 - source: who published the numbers, e.g. "California Burrito menu", "FatSecret India".
 - url: the URL of the result you used, copied exactly.
 - note: one short sentence, e.g. which size was listed, or "".`
@@ -28,6 +30,7 @@ export const lookupSchema = z.union([
     brand: z.string().min(1),
     size: z.string().nullable().optional(),
     servingGrams: optNum,
+    pieces: optNum,
     kcal: num.refine((v) => v > 0),
     protein: num,
     carbs: num,
@@ -59,7 +62,7 @@ async function webSearch(key: string, query: string): Promise<SearchResult[]> {
   const res = await fetch('https://api.tavily.com/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ query, max_results: 6, search_depth: 'basic', include_answer: false }),
+    body: JSON.stringify({ query, max_results: 6, search_depth: 'basic', include_answer: false, country: 'india' }),
     signal: AbortSignal.timeout(15_000),
   })
   if (!res.ok) throw new Error(`Web search failed (HTTP ${res.status})`)
@@ -76,7 +79,7 @@ const MOCK_RESULTS: SearchResult[] = [{
 /** Models often write 0 for a value the listing doesn't give; an unknown weight or fibre is not zero. */
 function tidy(l: Lookup): Lookup {
   if (!l.found) return l
-  return { ...l, servingGrams: l.servingGrams || null, fiber: l.fiber || null }
+  return { ...l, servingGrams: l.servingGrams || null, pieces: l.pieces || null, fiber: l.fiber || null }
 }
 
 export type LookupResult = Lookup & { provider?: string; cached?: boolean; reason?: string }

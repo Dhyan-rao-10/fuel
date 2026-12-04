@@ -102,6 +102,8 @@ export const dishLookupSchema = z.union([
     brand: z.string(),
     size: z.string().nullish().transform((v) => v ?? undefined),
     servingGrams: optNumber,
+    /** Slices or pieces in that serving (a medium pizza: 6). */
+    pieces: optNumber,
     kcal: num,
     protein: num,
     carbs: num,

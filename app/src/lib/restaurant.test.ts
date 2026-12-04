@@ -4,7 +4,7 @@ import { listedFood } from './restaurant'
 
 const bowl = {
   found: true as const, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular',
-  kcal: 792, protein: 36, carbs: 98, fat: 31, source: 'FatSecret India', servingGrams: undefined, fiber: undefined, url: undefined,
+  kcal: 792, protein: 36, carbs: 98, fat: 31, source: 'FatSecret India', servingGrams: undefined, pieces: undefined, fiber: undefined, url: undefined,
 }
 
 describe('listedFood', () => {
@@ -22,5 +22,11 @@ describe('listedFood', () => {
     expect(f.name).toBe('Mexican Paneer Rice Bowl (Regular)')
     expect(f.portions[0].grams).toBe(520)
     expect(scale(f.per100, 520).kcal).toBeCloseTo(792)
+  })
+
+  it('adds a slice portion when the listing says how many pieces', () => {
+    const pizza = listedFood({ ...bowl, brand: "Domino's", name: 'Farmhouse Pizza', size: 'Medium', kcal: 1239, pieces: 6, servingGrams: 540 }, 300)
+    expect(pizza.portions).toEqual([{ label: '1 medium', grams: 540 }, { label: '1 slice', grams: 90 }])
+    expect(scale(pizza.per100, 180).kcal).toBeCloseTo(413, 0)
   })
 })

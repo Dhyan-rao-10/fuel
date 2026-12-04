@@ -84,7 +84,8 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
           .then((l) => {
             if (!l.found) return done({ web: { status: 'none', reason: l.reason } })
             const food = listedFood(l, row.ai.grams)
-            done({ match: food, use: 'db', grams: food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note } })
+            // "2 slices": a share of the listed serving; otherwise the whole serving.
+            done({ match: food, use: 'db', grams: labelledGrams(food, row.ai.qty, row.ai.unit) ?? food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note } })
           })
           .catch(() => done({ web: { status: 'none', reason: "Couldn't reach the server to look it up." } }))
       })
