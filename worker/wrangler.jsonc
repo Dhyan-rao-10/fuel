@@ -1,6 +1,8 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "fuel",
+	// Not a secret; lets GitHub Actions deploy with just an API token.
+	"account_id": "cf3b392d284132b004fd7b057c731c78",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-11-01",
 	// The Worker serves the built app and answers /api/* itself.
