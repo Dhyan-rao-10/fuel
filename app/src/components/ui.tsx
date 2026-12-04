@@ -180,13 +180,14 @@ export function SourceTag({ source }: { source: string }) {
  * One-tap amount fixes (−25 g, +25 g, ½×, 2×), because portion size is where most logging error
  * comes from and typing exact numbers on a phone is slow. `step` is 25 for grams, ½ for servings.
  */
-export function QuickAdjust({ value, onChange, grams }: { value: number | undefined; onChange: (v: number) => void; grams: boolean }) {
+/** `grams`: the amount is a measure (g, or `unit` such as ml), so steps are ±25 instead of ±½ portion. */
+export function QuickAdjust({ value, onChange, grams, unit = 'g' }: { value: number | undefined; onChange: (v: number) => void; grams: boolean; unit?: string }) {
   const step = grams ? 25 : 0.5
   const round = (v: number) => Math.max(0, grams ? Math.round(v) : Math.round(v * 4) / 4)
   const v = value ?? 0
   const chips: [string, number][] = [
-    [grams ? '−25 g' : '−½', v - step],
-    [grams ? '+25 g' : '+½', v + step],
+    [grams ? `−25 ${unit}` : '−½', v - step],
+    [grams ? `+25 ${unit}` : '+½', v + step],
     ['½×', v / 2],
     ['2×', v * 2],
   ]

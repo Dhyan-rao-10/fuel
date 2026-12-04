@@ -6,6 +6,7 @@ import { cx } from '../../lib/cx'
 import { alive, db, MEALS, type Food, type Meal } from '../../db/db'
 import { toggleFavorite, type Amount } from '../../lib/actions'
 import { fmt, fmtAuto, MICROS, NUTRIENT_INFO, scale } from '../../lib/nutrients'
+import { mlUnit } from '../../lib/portions'
 
 const GRAM = { label: 'g', grams: 1 }
 
@@ -22,7 +23,8 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
 }) {
   const portions = useMemo(() => {
     const list = food.portions.filter((p) => p.grams > 0)
-    return [...list, GRAM]
+    const ml = mlUnit(list)
+    return [...list, ...(ml ? [ml] : []), GRAM]
   }, [food])
 
   const initialPortion = initial
@@ -94,12 +96,12 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
             }}
           >
             {portions.map((p, i) => (
-              <option key={i} value={i}>{p === GRAM ? 'grams' : `${p.label} (${fmt(p.grams)} g)`}</option>
+              <option key={i} value={i}>{p === GRAM ? 'grams' : p.label === 'ml' ? 'ml' : `${p.label} (${fmt(p.grams)} g)`}</option>
             ))}
           </select>
         </div>
         {portion !== GRAM && <p className="-mt-2 text-sm text-muted">= {fmt(grams)} g</p>}
-        <QuickAdjust value={qty} onChange={setQty} grams={portion === GRAM} />
+        <QuickAdjust value={qty} onChange={setQty} grams={portion === GRAM || portion.label === 'ml'} unit={portion.label === 'ml' ? 'ml' : 'g'} />
 
         <Card>
           <div className="flex items-baseline justify-between">

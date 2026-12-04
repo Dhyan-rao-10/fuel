@@ -20,6 +20,7 @@ export interface Amount {
 export function describeAmount({ qty, portionLabel, grams }: Amount): string {
   const q = Math.round(qty * 100) / 100
   if (portionLabel === 'g') return `${Math.round(grams)} g`
+  if (portionLabel === 'ml') return `${Math.round(qty)} ml`
   if (q === 1) return portionLabel
   if (/^1 /.test(portionLabel)) return `${q} ${portionLabel.slice(2)}`
   return `${q} × ${portionLabel}`

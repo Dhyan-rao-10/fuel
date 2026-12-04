@@ -6,6 +6,7 @@ import { logFood } from '../../lib/actions'
 import { loadMemory, recall, remember } from '../../lib/aiMemory'
 import type { AiItem, AiMeal } from '../../lib/api'
 import { bestMatch } from '../../lib/foodIndex'
+import { labelledGrams } from '../../lib/portions'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
 import { SearchPanel } from '../add/SearchPanel'
 
@@ -64,7 +65,10 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
       // Trust the match only if it is in the same ballpark as the AI's estimate.
       const dbKcal = match ? scale(match.per100, ai.grams).kcal ?? 0 : 0
       const plausible = match && ai.kcal > 0 && dbKcal / ai.kcal > 0.5 && dbKcal / ai.kcal < 2
-      return { ai, match, use: learned?.useAi || !plausible ? 'ai' : 'db', grams, include: true, lastGrams }
+      const use = learned?.useAi || !plausible ? 'ai' : 'db'
+      // "1 scoop" of a food with a labelled scoop: trust the label's weight over the AI's guess.
+      const labelled = use === 'db' && match ? labelledGrams(match, ai.qty, ai.unit) : undefined
+      return { ai, match, use, grams: labelled ?? grams, include: true, lastGrams }
     }))).then((r) => !cancelled && setRows(r))
     return () => { cancelled = true }
   }, [result])
@@ -82,7 +86,10 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
       const food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
       await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
     }
-    await remember(included.map((r) => ({ names: [r.ai.name, r.ai.search], food: r.match, useAi: r.use === 'ai', grams: r.grams }))).catch(() => {})
+    // Only a match you turned down counts as preferring the AI; no match at all is not a preference.
+    await remember(included.map((r) => ({
+      names: [r.ai.name, r.ai.search], food: r.match, useAi: r.use === 'ai' && r.match != null, grams: r.grams,
+    }))).catch(() => {})
     onDone(included.length)
   }
 
