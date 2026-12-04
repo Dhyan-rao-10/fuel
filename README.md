@@ -221,7 +221,7 @@ cd worker; npx wrangler rollback <version-id>
 
 **Undo a change in the code:** `git revert <commit>` makes a new commit that undoes it; then deploy again. To look at an old version without losing anything: `git switch --detach v1-baseline`, and `git switch main` to come back.
 
-**Your logged data** isn't touched by any of this: it lives on the phone and in D1. D1 also keeps 30 days of history, so the database itself can be restored to an earlier minute:
+**Your logged data** isn't touched by any of this: it lives on the phone and in D1. D1 also keeps history (7 days on the free plan, 30 on paid), so the database itself can be restored to an earlier minute:
 
 ```powershell
 cd worker; npx wrangler d1 time-travel restore fuel --timestamp=2026-12-04T10:00:00+05:30
