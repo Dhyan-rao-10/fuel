@@ -121,10 +121,11 @@ async function workersAi(spec: ProviderSpec, req: AiRequest, ai: Ai): Promise<st
   return typeof r === 'string' ? r : JSON.stringify(r)
 }
 
-/** Fake provider for local tests: model "ratelimit" always 429s, "fail" errors, "ok" returns a meal. */
+/** Fake provider for tests: "ratelimit" 429s, "busy" is overloaded, "fail" errors, "garbage" returns non-JSON, "ok" returns a meal. */
 function mock(spec: ProviderSpec): string {
   if (spec.model === 'ratelimit') throw new RateLimitError('mock rate limit')
   if (spec.model === 'fail') throw new ProviderError('mock failure')
+  if (spec.model === 'busy') throw new ProviderError('HTTP 503: mock overloaded')
   if (spec.model === 'garbage') return 'sorry, I cannot help'
   return JSON.stringify({
     items: [

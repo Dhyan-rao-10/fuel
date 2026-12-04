@@ -17,14 +17,18 @@ const PAGE = 500
 /** Upsert, keeping whichever version has the newer updatedAt. */
 export async function push(env: Env, changes: z.infer<typeof pushSchema>['changes']) {
   if (changes.length === 0) return { accepted: 0 }
-  // Unique, increasing cursor values even for rows written in the same millisecond.
-  const base = Date.now() * 1000
+  // The pull cursor must strictly increase: each write gets a server_ts above every existing one
+  // (time-based when the clock allows). Using the clock alone gave two pushes in the same
+  // millisecond overlapping values, and a device that had pulled in between skipped a row.
+  const now = Date.now() * 1000
   const stmt = env.DB.prepare(
-    `INSERT INTO records (tbl, id, data, updated_at, server_ts) VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, server_ts = excluded.server_ts
+    `INSERT INTO records (tbl, id, data, updated_at, server_ts)
+     VALUES (?1, ?2, ?3, ?4, MAX(?5, (SELECT COALESCE(MAX(server_ts), 0) + 1 FROM records)))
+     ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at,
+       server_ts = MAX(?5, (SELECT COALESCE(MAX(server_ts), 0) + 1 FROM records))
      WHERE excluded.updated_at > records.updated_at`,
   )
-  await env.DB.batch(changes.map((c, i) => stmt.bind(c.t, c.id, JSON.stringify(c.data), c.updatedAt, base + i)))
+  await env.DB.batch(changes.map((c) => stmt.bind(c.t, c.id, JSON.stringify(c.data), c.updatedAt, now)))
   return { accepted: changes.length }
 }
 

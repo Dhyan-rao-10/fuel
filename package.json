@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "build:foods": "node scripts/build-foods.mjs",
-    "ai-bench": "node scripts/ai-bench/bench.mjs"
+    "ai-bench": "node scripts/ai-bench/bench.mjs",
+    "test": "npm --prefix app test && npm --prefix worker test",
+    "check": "npm --prefix app run typecheck && npm --prefix worker run typecheck && npm test"
   },
   "devDependencies": {
     "exceljs": "^4.4.0",
