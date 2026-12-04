@@ -157,7 +157,8 @@ function loadUsda() {
   readCsv('food.csv', (r) => {
     if (EXCLUDED_CATEGORIES.has(r.food_category_id)) return;
     foods.set(r.fdc_id, {
-      name: r.description,
+      // "(Includes foods for USDA's Food Distribution Program)" is a programme note, not part of the food.
+      name: r.description.replace(/\s*\(Includes foods for USDA's Food Distribution Program\)/i, ''),
       category: categories.get(r.food_category_id) ?? '',
       per100: NUTRIENTS.map(() => null),
       portions: [],
@@ -171,7 +172,7 @@ function loadUsda() {
   });
   readCsv('food_portion.csv', (r) => {
     const f = foods.get(r.fdc_id);
-    if (!f || f.portions.length >= 4) return;
+    if (!f || f.portions.length >= 8) return;
     const grams = Number(r.gram_weight);
     if (!(grams > 0)) return;
     const unit = r.measure_unit_id === '9999' ? '' : units.get(r.measure_unit_id) ?? '';
@@ -179,6 +180,7 @@ function loadUsda() {
       .map((s) => (s ?? '').trim()).filter(Boolean).join(' ');
     if (label) f.portions.push([label, round(grams)]);
   });
+  for (const [id, extra] of Object.entries(EXTRA_PORTIONS)) foods.get(id)?.portions.unshift(...extra);
   return [...foods.entries()]
     .filter(([, f]) => f.per100[0] != null)
     .map(([id, f]) => {
@@ -194,6 +196,13 @@ function aliasFor(name) {
   for (const [re] of found) aliasHits.set(re, (aliasHits.get(re) ?? []).concat(name));
   return found.map(([, a]) => a).join(' ');
 }
+
+// Household portions USDA lacks, shown first. Milk: 1 ml weighs about 1.03 g.
+const EXTRA_PORTIONS = {
+  '171265': [['1 glass (250 ml)', 258], ['100 ml', 103]], // whole milk
+  '171267': [['1 glass (250 ml)', 258], ['100 ml', 103]], // 2% milk
+  '174266': [['1 tbsp', 16]], // peanut butter, smooth
+};
 
 // Everyday names for staples, so "toor dal", "curd", "roti" or "chaas" find the plain version
 // first. The app also ranks aliased foods higher, so keep this list to true staples.
@@ -250,6 +259,7 @@ const ALIASES = [
   [/^chicken, broilers or fryers, breast, meat only, cooked, roasted/, 'chicken breast'],
   [/^cereals, oats, regular and quick, not fortified, dry/, 'oats rolled'],
   [/^beverages, protein powder whey based/, 'whey protein'],
+  [/^peanut butter, smooth style, with salt/, 'peanut butter'],
   [/^sugars, granulated/, 'cheeni chini sugar'],
   [/^nuts, coconut meat, raw/, 'nariyal'],
   [/^nuts, cashew nuts, raw/, 'kaju'],
@@ -286,8 +296,28 @@ CURATED.push(
     id: 'off:8906177760971', name: 'Akshayakalpa High Protein Paneer', alias: 'paneer akshaya kalpa organic high protein',
     per100: { kcal: 213, protein: 28, carbs: 0.5, fat: 11 }, portions: [['1 cube', 15]],
   },
+  // Milk labels give values per 100 ml, so these portions are in ml (grams = ml here).
+  {
+    // FatSecret / retailer listings: 58 kcal, P 3.1, C 4.25, F 3.2 per 100 ml
+    id: 'brand:akshayakalpa-cow-milk', name: 'Akshayakalpa Organic Cow Milk', alias: 'milk akshaya kalpa organic cow full cream whole doodh',
+    per100: { kcal: 58, protein: 3.1, carbs: 4.25, fat: 3.2 },
+    portions: [['1 glass (250 ml)', 250], ['1 cup (200 ml)', 200], ['100 ml', 100]],
+  },
+  {
+    // bigbasket listing: 33.9 kcal, P 3.3, C 4.5, F 0.3 per 100 ml
+    id: 'brand:akshayakalpa-slim-milk', name: 'Akshayakalpa Organic Slim Milk', alias: 'milk akshaya kalpa organic slim skimmed toned doodh',
+    per100: { kcal: 34, protein: 3.3, carbs: 4.5, fat: 0.3 },
+    portions: [['1 glass (250 ml)', 250], ['1 pack (200 ml)', 200], ['100 ml', 100]],
+  },
+  {
+    // Label: per 36 g scoop 124 kcal, P 24.1, C 4.0 (sugar 1.2), F 1.3, sodium 128 mg
+    id: 'brand:superyou-yeast-protein-chocolate', name: 'SuperYou Chocolate Fermented Yeast Protein', category: 'Supplements',
+    alias: 'super you superyou pro protein powder fermented yeast chocolate scoop shake',
+    per100: { kcal: 345, protein: 67, carbs: 11.2, fat: 3.5, sugar: 3.3, sodium: 356 },
+    portions: [['1 scoop', 36]],
+  },
 );
-const curated = CURATED.map((c) => [c.id, c.name, 'label', NUTRIENTS.map((k) => c.per100[k] ?? null), c.portions, 'Dairy', c.alias]);
+const curated = CURATED.map((c) => [c.id, c.name, 'label', NUTRIENTS.map((k) => c.per100[k] ?? null), c.portions, c.category ?? 'Dairy', c.alias]);
 
 const out = { v: 1, built: new Date().toISOString().slice(0, 10), nutrients: NUTRIENTS, foods: [...curated, ...indb, ...usda] };
 fs.mkdirSync(path.dirname(outFile), { recursive: true });

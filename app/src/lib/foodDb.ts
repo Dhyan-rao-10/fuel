@@ -63,7 +63,8 @@ export function loadFoodDb(): Promise<FoodDb> {
  * Ranks: everyday staples first, then Indian dishes slightly ahead of USDA, then shorter names
  * (USDA has long descriptive names like "Egg, whole, cooked, hard-boiled").
  */
-export function searchDb(fdb: FoodDb, q: string, limit = 200): DbHit[] {
+export function searchDb(fdb: FoodDb, query: string, limit = 200): DbHit[] {
+  const q = stripSizeWords(query)
   let results = fdb.search.search(q)
   if (results.length === 0) results = fdb.search.search(q, { combineWith: 'OR' })
   return results.slice(0, 200).map((r) => {
@@ -77,6 +78,14 @@ export function searchDb(fdb: FoodDb, q: string, limit = 200): DbHit[] {
     const rawPulse = /legume/i.test(food.category ?? '') && /\braw\b/i.test(food.name) && !/\b(raw|dry|uncooked)\b/i.test(q) ? 0.5 : 1
     return { food, alias, score: r.score * sourceBoost * lengthPenalty * stapleBoost * rawPulse }
   }).sort((a, b) => b.score - a.score).slice(0, limit)
+}
+
+const SIZE_WORDS = /\b(extra|large|big|medium|small|tiny|huge)\b/gi
+
+/** "2 large bananas" → "bananas": sizes are picked as a portion, not searched for. */
+export function stripSizeWords(q: string): string {
+  const stripped = q.replace(SIZE_WORDS, ' ').replace(/\s+/g, ' ').trim()
+  return stripped || q
 }
 
 /** Share of the query's words (3+ letters) found in the food's name or aliases. */

@@ -29,6 +29,10 @@ const CASES: [query: string, aiKcalPer100: number, expected: RegExp][] = [
   ['poha', 180, /poha/i],
   ['banana', 90, /^bananas, raw/i],
   ['whey protein', 390, /whey|protein powder/i],
+  ['Akshay Kalpa milk', 60, /^akshayakalpa organic cow milk/i],
+  ['Super You fermented yeast protein powder (chocolate)', 400, /^superyou chocolate/i],
+  ['large bananas', 89, /^bananas, raw/i],
+  ['peanut butter', 590, /^peanut butter/i],
 ]
 
 describe('searchFoods', () => {
@@ -43,6 +47,10 @@ describe('searchFoods', () => {
     ['vegetable rice', /^(mixed vegetable pulao|chinese fried rice)/i],
     ['rice vegetable', /^(mixed vegetable pulao|chinese fried rice)/i],
     ['veg fried rice', /fried rice/i],
+    ['akshayakalpa milk', /^akshayakalpa organic cow milk/i],
+    ['yeast protein', /^superyou/i],
+    ['peanut butter', /^peanut butter, smooth style, with salt/i],
+    ['large banana', /^bananas, raw/i],
   ])('puts the everyday staple first for "%s"', async (q, expected) => {
     expect((await searchFoods(q, 1))[0]?.food.name).toMatch(expected)
   })

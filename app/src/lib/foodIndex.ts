@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie'
 import MiniSearch from 'minisearch'
 import { alive, db, type Food } from '../db/db'
-import { loadFoodDb, searchDb, wordCoverage, type DbHit } from './foodDb'
+import { loadFoodDb, searchDb, stripSizeWords, wordCoverage, type DbHit } from './foodDb'
 import type { SearchRequest, SearchResponse } from './foodSearch.worker'
 import { recipeToFood } from './recipes'
 
@@ -124,13 +124,23 @@ export async function searchFoods(query: string, limit = 40): Promise<SearchHit[
  * whose energy density is in the same ballpark, so "toor dal" picks cooked pigeon peas, not raw.
  */
 export async function bestMatch(name: string, aiKcalPer100?: number): Promise<SearchHit | undefined> {
-  const q = name.trim()
+  const q = stripSizeWords(name.trim())
   if (!q) return undefined
   const ranked = (await search(q, 10))
-    .map((h, i) => ({ h, i, cov: wordCoverage(name, h.food.name, h.alias) }))
+    .map((h, i) => ({ h, i, cov: wordCoverage(q, h.food.name, h.alias) }))
     .filter((x) => x.cov >= 0.75)
     .sort((a, b) => b.cov - a.cov || a.i - b.i)
   if (!ranked.length) return undefined
+  // Near-ties ("Akshayakalpa Cow Milk" vs "... Slim Milk"): take the one whose energy is closest to the AI's.
+  if (aiKcalPer100 && aiKcalPer100 > 0) {
+    const best = ranked[0]
+    const gap = (x: (typeof ranked)[number]) => Math.abs(Math.log((x.h.food.per100.kcal || 1e-6) / aiKcalPer100))
+    const tied = ranked.filter((x) => x.cov === best.cov && x.h.score >= best.h.score * 0.9 && gap(x) < Math.log(2))
+    if (tied.length > 1) {
+      const pick = tied.reduce((a, b) => (gap(b) < gap(a) ? b : a))
+      return { food: pick.h.food, score: pick.h.score }
+    }
+  }
   const pick = (aiKcalPer100 && aiKcalPer100 > 0 && ranked.find(({ h }) => {
     const r = (h.food.per100.kcal ?? 0) / aiKcalPer100
     return r > 0.5 && r < 2
