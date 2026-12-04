@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
-
-export function cx(...c: (string | false | null | undefined)[]) {
-  return c.filter(Boolean).join(' ')
-}
+import { cx } from '../lib/cx'
 
 /** Full-screen sheet that slides over the app (iOS-style modal). */
 export function Sheet({ title, onClose, children, right, footer }: {
@@ -120,12 +117,13 @@ export function NumberInput({ value, onChange, className, ...p }: Omit<InputHTML
     const n = Number(s)
     return Number.isFinite(n) ? n : undefined
   }
-  useEffect(() => {
+  // When the value changes from outside, show it (adjusting state during render, not in an effect).
+  const [shown, setShown] = useState(value)
+  if (value !== shown) {
+    setShown(value)
     // An emptied field the parent stores as 0 stays empty until you type.
-    if (text.trim() === '' && value === 0) return
-    if (parse(text) !== value) setText(value == null ? '' : String(value))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
+    if (!(text.trim() === '' && value === 0) && parse(text) !== value) setText(value == null ? '' : String(value))
+  }
   return (
     <Input
       {...p}

@@ -46,7 +46,7 @@ export class AllProvidersFailed extends Error {
 export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>): Promise<{ data: T; provider: string }> {
   const usage = await usageToday(env)
   const attempts: string[] = []
-  for (const spec of parseChain(env.AI_CHAIN)) {
+  for (const spec of parseChain(env.AI_CHAIN ?? '')) {
     if (!isConfigured(spec, env)) continue
     const u = usage.get(`${spec.provider}:${spec.model}`)
     if (u?.exhausted || (u?.cooldown_until ?? 0) > Date.now()) continue
@@ -68,7 +68,7 @@ export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>
 
 export async function usageReport(env: Env) {
   const usage = await usageToday(env)
-  return parseChain(env.AI_CHAIN).map((spec) => {
+  return parseChain(env.AI_CHAIN ?? '').map((spec) => {
     const u = usage.get(`${spec.provider}:${spec.model}`)
     return { provider: spec.provider, model: spec.model, used: u?.used ?? 0, exhausted: !!u?.exhausted, busy: (u?.cooldown_until ?? 0) > Date.now(), configured: isConfigured(spec, env) }
   })

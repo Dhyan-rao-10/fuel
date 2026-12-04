@@ -1,0 +1,8 @@
+# Security headers for the app's static files (Cloudflare Workers static assets read this file).
+# connect-src: the Worker itself, Open Food Facts for barcode lookups, and any *.workers.dev server
+# set in Settings. 'wasm-unsafe-eval' lets the barcode decoder (WebAssembly) run.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://world.openfoodfacts.org https://*.workers.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()

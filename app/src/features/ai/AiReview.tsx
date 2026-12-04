@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, cx, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
+import { Button, Card, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
+import { cx } from '../../lib/cx'
 import { MEALS, newId, type Food, type Meal } from '../../db/db'
 import { logFood } from '../../lib/actions'
 import type { AiItem, AiMeal } from '../../lib/api'
@@ -15,7 +16,7 @@ interface Row {
   include: boolean
 }
 
-export function aiFood(item: AiItem): Food {
+function aiFood(item: AiItem): Food {
   const g = item.grams > 0 ? item.grams : 100
   const f = 100 / g
   const per100: Nutrients = {

@@ -2,6 +2,7 @@ import { BarcodeDetector, prepareZXingModule } from 'barcode-detector/ponyfill'
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '../../components/ui'
+import { validBarcode } from '../../lib/barcode'
 
 // Serve the decoder from our own origin so scanning works offline (default is a CDN).
 prepareZXingModule({
@@ -9,15 +10,6 @@ prepareZXingModule({
 })
 
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'] as const
-
-/** EAN/UPC checksum, to reject misreads before hitting the network. */
-export function validBarcode(code: string): boolean {
-  if (!/^\d{8}$|^\d{12,14}$/.test(code)) return false
-  const digits = code.split('').map(Number)
-  const check = digits.pop()!
-  const sum = digits.reverse().reduce((s, d, i) => s + d * (i % 2 === 0 ? 3 : 1), 0)
-  return (10 - (sum % 10)) % 10 === check
-}
 
 /** Live rear-camera barcode scanner. Calls onCode once with a checksum-valid EAN/UPC. */
 export function Scanner({ onCode }: { onCode: (code: string) => void }) {

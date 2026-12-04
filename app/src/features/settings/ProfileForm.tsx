@@ -6,7 +6,10 @@ const within = (min: number, max: number, apply: (v: number) => void) => (v: num
   if (v != null && v >= min && v <= max) apply(v)
 }
 
-export const RATE_OPTIONS: Record<Goal, { value: number; label: string }[]> = {
+// Youngest sensible birth year for adult targets.
+const MAX_BIRTH_YEAR = new Date().getFullYear() - 10
+
+const RATE_OPTIONS: Record<Goal, { value: number; label: string }[]> = {
   gain: [
     { value: 0.1, label: 'Slow · 0.1%/wk' },
     { value: 0.25, label: 'Lean · 0.25%/wk' },
@@ -63,7 +66,7 @@ export function BodyFields({ p, set }: { p: Profile; set: (patch: Partial<Profil
         <Segmented<Sex> value={p.sex} onChange={(sex) => set({ sex })} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Birth year"><NumberInput value={p.birthYear} onChange={within(1920, new Date().getFullYear() - 10, (v) => set({ birthYear: v }))} /></Field>
+        <Field label="Birth year"><NumberInput value={p.birthYear} onChange={within(1920, MAX_BIRTH_YEAR, (v) => set({ birthYear: v }))} /></Field>
         <Field label="Height (cm)"><NumberInput value={p.heightCm} onChange={within(100, 250, (v) => set({ heightCm: v }))} /></Field>
       </div>
       <Field label="Activity (only used until the app learns your real burn)">

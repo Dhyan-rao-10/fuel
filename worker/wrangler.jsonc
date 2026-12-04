@@ -35,6 +35,7 @@
 	},
 	"env": {
 		// `npm run dev`: fully offline, no Workers AI binding (that one needs a Cloudflare login).
+		// Vars are not inherited by environments: local runs read AI_CHAIN from .dev.vars instead.
 		"local": {
 			"d1_databases": [
 				{
@@ -43,10 +44,7 @@
 					"database_id": "00000000-0000-0000-0000-000000000000",
 					"migrations_dir": "migrations"
 				}
-			],
-			"vars": {
-				"AI_CHAIN": "gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free"
-			}
+			]
 		}
 	}
 }

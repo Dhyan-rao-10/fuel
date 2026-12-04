@@ -9,6 +9,9 @@ GEMINI_API_KEY=
 GROQ_API_KEY=
 OPENROUTER_API_KEY=
 
+# Providers to try, in order, when running locally (production uses AI_CHAIN in wrangler.jsonc).
+AI_CHAIN=gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free
+
 # With no keys yet, uncomment these to try the AI screens with a fake "2 rotis + dal" answer.
 # ALLOW_MOCK=1
 # AI_CHAIN=mock:ok

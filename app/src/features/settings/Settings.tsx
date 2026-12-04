@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { toast } from '../../components/toast'
+import { toast } from '../../lib/toast'
 import { Button, Card, ErrorNote, Field, Input, NumberInput, Spinner } from '../../components/ui'
 import { alive, db, setSetting, SETTING, type Targets } from '../../db/db'
 import { useSetting, useTargets, type StoredProfile } from '../../db/hooks'
@@ -138,9 +138,12 @@ function ServerSettings() {
   const [error, setError] = useState<string | null>(null)
   const [sync, setSync] = useState<Awaited<ReturnType<typeof getSyncState>> | null>(null)
 
-  useEffect(() => {
+  // Fill the fields when the saved config loads or changes (adjusting state during render, not in an effect).
+  const [shown, setShown] = useState(server)
+  if (server !== shown) {
+    setShown(server)
     if (server) { setToken(server.token); setBaseUrl(server.baseUrl ?? '') }
-  }, [server])
+  }
   useEffect(() => {
     void getSyncState().then(setSync)
     return onSyncState(setSync)

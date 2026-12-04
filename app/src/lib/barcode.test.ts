@@ -1,9 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('barcode-detector/ponyfill', () => ({ BarcodeDetector: class {}, prepareZXingModule: () => {} }))
-vi.mock('zxing-wasm/reader/zxing_reader.wasm?url', () => ({ default: '' }))
-
-const { validBarcode } = await import('./Scanner')
+import { describe, expect, it } from 'vitest'
+import { validBarcode } from './barcode'
 
 describe('barcode checksum', () => {
   it('accepts valid EAN-13, EAN-8 and UPC-A', () => {

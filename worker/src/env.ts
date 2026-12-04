@@ -4,7 +4,8 @@ export interface Env {
   AI?: Ai
   /** Shared secret the app sends as a Bearer token. */
   APP_TOKEN: string
-  AI_CHAIN: string
+  /** Set in wrangler.jsonc (production) or .dev.vars (local). */
+  AI_CHAIN?: string
   GEMINI_API_KEY?: string
   GROQ_API_KEY?: string
   OPENROUTER_API_KEY?: string

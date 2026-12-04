@@ -46,10 +46,15 @@ export function SearchPanel({ onPick, onLogMeal, autoFocus }: {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const onQuery = (next: string) => {
+    setQ(next)
+    if (next.trim()) setLoading(true)
+    else { setHits(null); setLoading(false) }
+  }
+
   useEffect(() => {
-    if (!q.trim()) { setHits(null); return }
+    if (!q.trim()) return
     let cancelled = false
-    setLoading(true)
     const t = setTimeout(() => {
       searchFoods(q)
         .then((h) => { if (!cancelled) { setHits(h); setError(null) } })
@@ -71,7 +76,7 @@ export function SearchPanel({ onPick, onLogMeal, autoFocus }: {
           <Input
             autoFocus={autoFocus}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => onQuery(e.target.value)}
             placeholder="Search: roti, paneer, egg, oats…"
             className="pl-11"
             type="search"

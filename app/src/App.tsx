@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { IconBook, IconChart, IconGear, IconToday } from './components/icons'
-import { toast, Toaster } from './components/toast'
-import { Button, Card, cx, ErrorNote, Field, Input, Spinner } from './components/ui'
+import { Toaster } from './components/toast'
+import { toast } from './lib/toast'
+import { Button, Card, ErrorNote, Field, Input, Spinner } from './components/ui'
+import { cx } from './lib/cx'
 import { setSetting, SETTING } from './db/db'
 import { useSetting, type StoredProfile } from './db/hooks'
 import { Library } from './features/library/Library'
-import { Progress } from './features/progress/Progress'
 import { Onboarding } from './features/settings/Onboarding'
 import { Settings } from './features/settings/Settings'
 import { Today } from './features/today/Today'
@@ -14,6 +15,9 @@ import type { ServerConfig } from './lib/api'
 import { loadFoodDb } from './lib/foodIndex'
 import { fmt } from './lib/nutrients'
 import { importAll, startAutoSync, syncNow } from './lib/sync'
+
+// Charts (Recharts) are the biggest dependency and only needed on this tab.
+const Progress = lazy(() => import('./features/progress/Progress').then((m) => ({ default: m.Progress })))
 
 type Tab = 'today' | 'progress' | 'library' | 'settings'
 const TABS: { id: Tab; label: string; icon: () => React.ReactNode }[] = [
@@ -73,7 +77,11 @@ export default function App() {
       <main className="safe-top flex-1 overflow-y-auto">
         <div className="mx-auto max-w-lg">
           {tab === 'today' && <Today banner={banner} />}
-          {tab === 'progress' && <Progress />}
+          {tab === 'progress' && (
+            <Suspense fallback={<div className="flex justify-center py-16"><Spinner className="text-muted" /></div>}>
+              <Progress />
+            </Suspense>
+          )}
           {tab === 'library' && <Library />}
           {tab === 'settings' && <Settings />}
         </div>

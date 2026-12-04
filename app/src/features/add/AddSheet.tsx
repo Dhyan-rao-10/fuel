@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import { IconBarcode, IconBolt, IconCamera, IconSearch, IconText } from '../../components/icons'
-import { toast } from '../../components/toast'
-import { Button, cx, Field, Input, NumberInput, Segmented, Sheet, Spinner } from '../../components/ui'
+import { toast } from '../../lib/toast'
+import { Button, Field, Input, NumberInput, Segmented, Sheet, Spinner } from '../../components/ui'
+import { cx } from '../../lib/cx'
 import { MEALS, newId, type Food, type Meal, type SavedMeal } from '../../db/db'
 import { logFood, logSavedMeal } from '../../lib/actions'
 import type { AiLabel, AiMeal } from '../../lib/api'
@@ -10,8 +11,10 @@ import { AiReview } from '../ai/AiReview'
 import { DescribePanel, LabelPanel, PhotoPanel } from '../ai/AiPanels'
 import { CustomFoodEditor, type FoodDraft } from '../food/CustomFoodEditor'
 import { FoodDetail } from '../food/FoodDetail'
-import { Scanner } from '../scan/Scanner'
 import { SearchPanel } from './SearchPanel'
+
+// The barcode decoder (zxing, ~1 MB of WebAssembly) loads only when you open the scanner.
+const Scanner = lazy(() => import('../scan/Scanner').then((m) => ({ default: m.Scanner })))
 
 type Tab = 'search' | 'scan' | 'photo' | 'describe' | 'quick'
 const TABS: { id: Tab; label: string; icon: () => React.ReactNode }[] = [
@@ -136,7 +139,7 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
       )}
 
       {tab === 'scan' && (
-        scan.step === 'camera' ? <Scanner onCode={(c) => void onCode(c)} />
+        scan.step === 'camera' ? <Suspense fallback={<div className="flex justify-center py-16"><Spinner className="text-muted" /></div>}><Scanner onCode={(c) => void onCode(c)} /></Suspense>
           : scan.step === 'looking' ? (
             <div className="flex items-center justify-center gap-2 py-16 text-muted"><Spinner /> Looking up {scan.code}…</div>
           ) : scan.step === 'missing' ? (
