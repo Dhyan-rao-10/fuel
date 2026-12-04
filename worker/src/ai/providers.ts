@@ -4,6 +4,8 @@ export interface AiRequest {
   system: string
   text: string
   image?: { mime: string; data: string }
+  /** Give up on a single provider after this many ms (default 30 s). */
+  timeoutMs?: number
 }
 
 export type ProviderName = 'gemini' | 'groq' | 'openrouter' | 'workers-ai' | 'mock'
@@ -38,14 +40,14 @@ export function isConfigured(spec: ProviderSpec, env: Env): boolean {
 
 const TIMEOUT_MS = 30_000
 
-async function post(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
+async function post(url: string, headers: Record<string, string>, body: unknown, timeoutMs = TIMEOUT_MS): Promise<unknown> {
   let res: Response
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     })
   } catch (e) {
     throw new ProviderError(`network: ${e instanceof Error ? e.message : String(e)}`)
@@ -70,8 +72,11 @@ async function gemini(spec: ProviderSpec, req: AiRequest, key: string): Promise<
     {
       systemInstruction: { parts: [{ text: req.system }] },
       contents: [{ role: 'user', parts }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+      // Flash models think at "medium" by default, which made even tiny requests take 30 s or more.
+      // Naming foods and estimating portions doesn't need long reasoning.
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } },
     },
+    req.timeoutMs,
   )) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
   const out = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('')
   if (!out) throw new ProviderError('empty response')
@@ -91,7 +96,9 @@ async function openAiCompatible(base: string, spec: ProviderSpec, req: AiRequest
     temperature: 0.2,
     max_tokens: 4096,
     ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-  })) as { choices?: { message?: { content?: string } }[] }
+    // OpenRouter's free models are often reasoning models; keep their thinking short (others ignore this).
+    ...(base.includes('openrouter') ? { reasoning: { effort: 'low' } } : {}),
+  }, req.timeoutMs)) as { choices?: { message?: { content?: string } }[] }
   const out = json.choices?.[0]?.message?.content
   if (!out) throw new ProviderError('empty response')
   return out

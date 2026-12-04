@@ -13,6 +13,8 @@ interface UsageRow {
   last_error: string | null
 }
 
+/** The whole chain gives up after this long, so a photo never leaves you waiting minutes. */
+const CHAIN_BUDGET_MS = 60_000
 /** Overloaded or timing out: skip it for this long, then try it again. */
 const COOLDOWN_MS = 15 * 60_000
 const isOverloaded = (msg: string) => /HTTP 50[234]|UNAVAILABLE|overloaded|timed? ?out|aborted|network:/i.test(msg)
@@ -49,13 +51,19 @@ export class AllProvidersFailed extends Error {
 export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>): Promise<{ data: T; provider: string }> {
   const usage = await usageToday(env)
   const attempts: string[] = []
+  const deadline = Date.now() + CHAIN_BUDGET_MS
   for (const spec of parseChain(env.AI_CHAIN ?? '')) {
     if (!isConfigured(spec, env)) continue
     const u = usage.get(`${spec.provider}:${spec.model}`)
     if (u?.exhausted || (u?.cooldown_until ?? 0) > Date.now()) continue
     const label = `${spec.provider}:${spec.model}`
+    const left = deadline - Date.now()
+    if (left < 5_000) {
+      attempts.push(`${label}: skipped, out of time`)
+      break
+    }
     try {
-      const raw = await callProvider(spec, req, env)
+      const raw = await callProvider(spec, { ...req, timeoutMs: Math.min(30_000, left) }, env)
       const parsed = schema.safeParse(extractJson(raw))
       if (!parsed.success) throw new ProviderError(`unexpected JSON shape: ${parsed.error.issues[0]?.message ?? ''}`)
       await record(env, spec, 'ok')
