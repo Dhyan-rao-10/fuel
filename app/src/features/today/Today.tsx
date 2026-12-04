@@ -7,7 +7,7 @@ import { Button, Card, cx, MacroBar, NumberInput, Sheet, SourceTag } from '../..
 import { alive, db, MEALS, save, softDelete, type DayStatus, type LogEntry, type Meal } from '../../db/db'
 import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
 import { copyMeal, describeAmount, logWeight, saveMealTemplate, updateEntry } from '../../lib/actions'
-import { addDays, dayKey, prettyDay } from '../../lib/dates'
+import { addDays, dayKey, prettyDay, weighInStreak } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
 import { AddSheet } from '../add/AddSheet'
 import { FoodDetail } from '../food/FoodDetail'
@@ -56,6 +56,7 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
               {fmt(Math.abs(remaining))}
             </div>
             <div className="text-sm text-muted">{remaining >= 0 ? 'kcal left' : 'kcal over'}</div>
+            {t && <ProteinToGo eaten={totals.values.protein} target={t.protein} />}
           </div>
           <div className="tabular text-right text-sm text-muted">
             <div><b className="text-text">{fmt(eaten)}</b> eaten</div>
@@ -72,7 +73,7 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
         </div>
       </Card>
 
-      <WeightRow date={date} kg={weight ?? undefined} />
+      <WeightRow date={date} kg={weight ?? undefined} isToday={isToday} />
 
       {MEALS.map((m) => {
         const list = byMeal(m.id)
@@ -178,13 +179,38 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
   )
 }
 
-function WeightRow({ date, kg }: { date: string; kg?: number }) {
+/** Protein is the number that matters most for building muscle, so it gets its own line. */
+function ProteinToGo({ eaten, target }: { eaten: number; target: number }) {
+  const left = Math.round(target - eaten)
+  return (
+    <div className="mt-1 text-sm text-muted">
+      {left > 0
+        ? <><b className="tabular font-semibold text-[var(--protein)]">{left} g</b> protein to go</>
+        : <b className="font-semibold text-[var(--protein)]">Protein target hit</b>}
+    </div>
+  )
+}
+
+function WeightRow({ date, kg, isToday }: { date: string; kg?: number; isToday: boolean }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState<number | undefined>(kg)
+  const streak = useLiveQuery(async () => {
+    const rows = await db.weights.toArray()
+    return weighInStreak(new Set(rows.filter(alive).map((w) => w.id)), date)
+  }, [date])
   if (!editing) {
+    // Targets adapt from the weight trend, so a missing weigh-in today gets a gentle nudge.
+    const nudge = isToday && kg == null
     return (
-      <button onClick={() => { setValue(kg); setEditing(true) }} className="flex w-full items-center justify-between rounded-2xl bg-surface px-4 py-3">
-        <span className="text-muted">Weight</span>
+      <button
+        onClick={() => { setValue(kg); setEditing(true) }}
+        className={cx('flex w-full items-center justify-between rounded-2xl bg-surface px-4 py-3 text-left', nudge && 'ring-1 ring-accent/60')}
+      >
+        <span>
+          <span className="block text-muted">Weight</span>
+          {nudge ? <span className="block text-xs text-muted">Best after waking, before eating</span>
+            : streak && streak > 1 ? <span className="block text-xs text-muted">{streak}-day weigh-in streak</span> : null}
+        </span>
         <span className="tabular">{kg != null ? `${fmt(kg, 1)} kg` : <span className="text-accent">Log weigh-in</span>}</span>
       </button>
     )

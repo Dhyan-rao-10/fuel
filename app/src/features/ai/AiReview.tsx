@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, cx, NumberInput, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
+import { Button, Card, cx, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
 import { MEALS, newId, type Food, type Meal } from '../../db/db'
 import { logFood } from '../../lib/actions'
 import type { AiItem, AiMeal } from '../../lib/api'
@@ -134,6 +134,9 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
                 <span className="tabular ml-auto text-sm">
                   <b>{fmt(n.kcal)}</b> kcal · P {fmt(n.protein)} · C {fmt(n.carbs)} · F {fmt(n.fat)}
                 </span>
+              </div>
+              <div className="mt-2">
+                <QuickAdjust value={r.grams} onChange={(g) => update(i, { grams: g })} grams />
               </div>
             </Card>
           )

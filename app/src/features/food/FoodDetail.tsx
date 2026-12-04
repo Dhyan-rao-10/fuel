@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { IconStar } from '../../components/icons'
-import { Button, Card, cx, MacroBar, NumberInput, Segmented, Sheet, SourceTag } from '../../components/ui'
+import { Button, Card, cx, MacroBar, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag } from '../../components/ui'
 import { alive, db, MEALS, type Food, type Meal } from '../../db/db'
 import { toggleFavorite, type Amount } from '../../lib/actions'
 import { fmt, fmtAuto, MICROS, NUTRIENT_INFO, scale } from '../../lib/nutrients'
@@ -98,6 +98,7 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
           </select>
         </div>
         {portion !== GRAM && <p className="-mt-2 text-sm text-muted">= {fmt(grams)} g</p>}
+        <QuickAdjust value={qty} onChange={setQty} grams={portion === GRAM} />
 
         <Card>
           <div className="flex items-baseline justify-between">

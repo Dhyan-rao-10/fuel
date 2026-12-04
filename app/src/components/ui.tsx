@@ -177,3 +177,34 @@ export function SourceTag({ source }: { source: string }) {
   }
   return <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{map[source] ?? source}</span>
 }
+
+/**
+ * One-tap amount fixes (−25 g, +25 g, ½×, 2×), because portion size is where most logging error
+ * comes from and typing exact numbers on a phone is slow. `step` is 25 for grams, ½ for servings.
+ */
+export function QuickAdjust({ value, onChange, grams }: { value: number | undefined; onChange: (v: number) => void; grams: boolean }) {
+  const step = grams ? 25 : 0.5
+  const round = (v: number) => Math.max(0, grams ? Math.round(v) : Math.round(v * 4) / 4)
+  const v = value ?? 0
+  const chips: [string, number][] = [
+    [grams ? '−25 g' : '−½', v - step],
+    [grams ? '+25 g' : '+½', v + step],
+    ['½×', v / 2],
+    ['2×', v * 2],
+  ]
+  return (
+    <div className="flex gap-1.5">
+      {chips.map(([label, next]) => (
+        <button
+          key={label}
+          type="button"
+          disabled={round(next) <= 0}
+          onClick={() => onChange(round(next))}
+          className="tabular h-8 flex-1 rounded-lg bg-surface-2 text-sm font-medium active:opacity-70 disabled:opacity-40"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}

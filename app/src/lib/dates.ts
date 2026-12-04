@@ -37,3 +37,14 @@ export function prettyDay(key: string, today = dayKey()): string {
 export function shortDay(key: string): string {
   return parseDay(key).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
+
+/** Days in a row with a weigh-in, counting back from `date` (or the day before, if `date` has none yet). */
+export function weighInStreak(days: Set<string>, date: string): number {
+  let d = days.has(date) ? date : addDays(date, -1)
+  let n = 0
+  while (days.has(d)) {
+    n++
+    d = addDays(d, -1)
+  }
+  return n
+}
