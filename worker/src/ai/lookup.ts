@@ -9,15 +9,17 @@ Use ONLY numbers stated in the results given to you. Never estimate or invent: i
 Prefer, in order: the brand's own nutrition page or menu; a delivery app listing (Swiggy, Zomato); a food database entry for that exact item (FatSecret, HealthifyMe, MyFitnessPal, Nutritionix).
 The user is in India: prefer the Indian menu and Indian listings, since recipes and sizes differ by country.
 Match the exact item and the size asked for (regular, large, small, half). If only another size is listed, scale it and say so in "note".
+Always give nutrition for the WHOLE item at that size (a whole medium pizza, a whole bowl), even if the request mentions slices or pieces; report the slice or piece count in "pieces".
 
 Return ONLY a JSON object, no prose:
-{"found":true,"name":string,"brand":string,"size":string|null,"servingGrams":number|null,"pieces":number|null,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number|null,"source":string,"url":string|null,"note":string}
+{"found":true,"name":string,"brand":string,"size":string|null,"servingGrams":number|null,"pieces":number|null,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number|null,"source":string,"url":string|null,"country":string|null,"note":string}
 
 - Nutrition is for one serving of the size asked for, not per 100 g.
 - servingGrams: weight of that serving if listed, else null.
 - pieces: how many slices or pieces that serving has, for food eaten by the slice or piece (a medium pizza, momos, wings), else null.
 - source: who published the numbers, e.g. "California Burrito menu", "FatSecret India".
 - url: the URL of the result you used, copied exactly.
+- country: the country whose menu or listing the numbers are for, e.g. "India", "UK", or null if unclear.
 - note: one short sentence, e.g. which size was listed, or "".`
 
 const num = z.coerce.number().finite().nonnegative()
@@ -38,6 +40,7 @@ export const lookupSchema = z.union([
     fiber: optNum,
     source: z.string().min(1),
     url: z.string().nullable().optional(),
+    country: z.string().nullable().optional(),
     note: z.string().optional(),
   }),
   z.object({ found: z.literal(false) }).passthrough(),
@@ -93,7 +96,7 @@ export async function lookupDish(env: Env, brand: string, dish: string): Promise
     if (hit.success && Date.now() - row.fetched_at < (hit.data.found ? FOUND_TTL : MISSING_TTL)) return { ...tidy(hit.data), cached: true }
   }
   // Local testing: TAVILY_API_KEY=mock with ALLOW_MOCK=1 returns one canned listing.
-  const results = env.ALLOW_MOCK === '1' && env.TAVILY_API_KEY === 'mock' ? MOCK_RESULTS : await webSearch(env.TAVILY_API_KEY, `${brand} ${dish} nutrition calories protein carbs fat`)
+  const results = env.ALLOW_MOCK === '1' && env.TAVILY_API_KEY === 'mock' ? MOCK_RESULTS : await webSearch(env.TAVILY_API_KEY, `${brand} India ${dish} nutrition calories protein carbs fat`)
   let data: Lookup = { found: false }
   let provider: string | undefined
   if (results.length) {

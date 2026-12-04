@@ -111,6 +111,8 @@ export const dishLookupSchema = z.union([
     fiber: optNumber,
     source: z.string(),
     url: z.string().nullish().transform((v) => v ?? undefined),
+    /** Whose menu the numbers are for; recipes differ by country. */
+    country: z.string().nullish().transform((v) => v ?? undefined),
     note: z.string().optional(),
   }),
   z.object({ found: z.literal(false), reason: z.string().optional() }),

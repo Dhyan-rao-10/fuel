@@ -4,7 +4,7 @@ import { listedFood } from './restaurant'
 
 const bowl = {
   found: true as const, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular',
-  kcal: 792, protein: 36, carbs: 98, fat: 31, source: 'FatSecret India', servingGrams: undefined, pieces: undefined, fiber: undefined, url: undefined,
+  kcal: 792, protein: 36, carbs: 98, fat: 31, source: 'FatSecret India', servingGrams: undefined, pieces: undefined, fiber: undefined, url: undefined, country: 'India',
 }
 
 describe('listedFood', () => {

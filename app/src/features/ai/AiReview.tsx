@@ -22,7 +22,7 @@ interface Row {
   /** The match came from your own earlier correction. */
   remembered?: boolean
   /** A restaurant dish you named: its listed nutrition, looked up online. */
-  web?: { status: 'loading' | 'found' | 'none'; source?: string; url?: string; note?: string; reason?: string }
+  web?: { status: 'loading' | 'found' | 'none'; source?: string; url?: string; note?: string; reason?: string; country?: string }
 }
 
 function aiFood(item: AiItem): Food {
@@ -85,7 +85,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
             if (!l.found) return done({ web: { status: 'none', reason: l.reason } })
             const food = listedFood(l, row.ai.grams)
             // "2 slices": a share of the listed serving; otherwise the whole serving.
-            done({ match: food, use: 'db', grams: labelledGrams(food, row.ai.qty, row.ai.unit) ?? food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note } })
+            done({ match: food, use: 'db', grams: labelledGrams(food, row.ai.qty, row.ai.unit) ?? food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note, country: l.country } })
           })
           .catch(() => done({ web: { status: 'none', reason: "Couldn't reach the server to look it up." } }))
       })
@@ -179,6 +179,9 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
                 <p className="mt-1 text-xs text-muted">
                   Listed by {r.web.url ? <a href={r.web.url} target="_blank" rel="noreferrer" className="text-accent">{r.web.source}</a> : r.web.source}
                   {r.web.note && ` · ${r.web.note}`}
+                  {r.web.country && !/india/i.test(r.web.country) && (
+                    <span className="block text-carbs">This is the {r.web.country} menu; the Indian recipe may differ.</span>
+                  )}
                 </p>
               )}
               {r.web?.status === 'none' && (
