@@ -1,0 +1,52 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "fuel",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	// The Worker serves the built app and answers /api/* itself.
+	"assets": {
+		"directory": "../app/dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "fuel",
+			"database_id": "1e0b63f3-b857-4213-917c-ef7c0059d43f",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Workers AI: a no-extra-account fallback model on Cloudflare's free daily allowance.
+	"ai": {
+		"binding": "AI"
+	},
+	"vars": {
+		// Tried in order; providers without a key are skipped, and one that hits its daily limit is
+		// skipped until midnight UTC. Format: provider:model, comma-separated.
+		// Re-order after running the benchmark (scripts/ai-bench).
+		"AI_CHAIN": "gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free,workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct"
+	},
+	"observability": {
+		"enabled": true
+	},
+	"env": {
+		// `npm run dev`: fully offline, no Workers AI binding (that one needs a Cloudflare login).
+		"local": {
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "fuel",
+					"database_id": "00000000-0000-0000-0000-000000000000",
+					"migrations_dir": "migrations"
+				}
+			],
+			"vars": {
+				"AI_CHAIN": "gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free"
+			}
+		}
+	}
+}

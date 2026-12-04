@@ -1,0 +1,131 @@
+import { z } from 'zod'
+import { getSetting, SETTING } from '../db/db'
+
+export interface ServerConfig {
+  token: string
+  /** Empty = same origin (the Worker serves the app). */
+  baseUrl?: string
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+export async function serverConfig(): Promise<ServerConfig | undefined> {
+  const cfg = await getSetting<ServerConfig>(SETTING.server)
+  return cfg?.token ? cfg : undefined
+}
+
+export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const cfg = await serverConfig()
+  if (!cfg) throw new ApiError('Connect your server in Settings first.', 0)
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', `Bearer ${cfg.token}`)
+  let body = init.body
+  if (init.json !== undefined) {
+    headers.set('Content-Type', 'application/json')
+    body = JSON.stringify(init.json)
+  }
+  let res: Response
+  try {
+    res = await fetch(`${cfg.baseUrl?.replace(/\/$/, '') ?? ''}${path}`, { ...init, headers, body })
+  } catch {
+    throw new ApiError('No connection. Try again when you are online.', 0)
+  }
+  if (!res.ok) {
+    let msg = `Server error (${res.status})`
+    try {
+      const j = (await res.json()) as { error?: string }
+      if (j.error) msg = j.error
+    } catch { /* not JSON */ }
+    throw new ApiError(msg, res.status)
+  }
+  return (await res.json()) as T
+}
+
+// ---------- AI ----------
+
+const num = z.coerce.number().finite().nonnegative()
+
+export const aiItemSchema = z.object({
+  name: z.string().min(1),
+  /** Short name to look up in the food database. */
+  search: z.string().optional().default(''),
+  qty: num.optional().default(1),
+  unit: z.string().optional().default('serving'),
+  grams: num,
+  kcal: num,
+  protein: num.optional().default(0),
+  carbs: num.optional().default(0),
+  fat: num.optional().default(0),
+  fiber: num.optional(),
+  confidence: z.coerce.number().min(0).max(1).optional().default(0.5),
+})
+export type AiItem = z.infer<typeof aiItemSchema>
+
+export const aiMealSchema = z.object({
+  items: z.array(aiItemSchema),
+  notes: z.string().optional(),
+  provider: z.string().optional(),
+})
+export type AiMeal = z.infer<typeof aiMealSchema>
+
+const optNum = num.optional().nullable().transform((v) => v ?? undefined)
+export const aiLabelSchema = z.object({
+  name: z.string().optional().nullable().transform((v) => v ?? undefined),
+  brand: z.string().optional().nullable().transform((v) => v ?? undefined),
+  servingGrams: optNum,
+  per100: z.object({
+    kcal: num, protein: optNum, carbs: optNum, fat: optNum, fiber: optNum, sugar: optNum,
+    satFat: optNum, cholesterol: optNum, sodium: optNum, calcium: optNum, iron: optNum, potassium: optNum,
+  }),
+  provider: z.string().optional(),
+})
+export type AiLabel = z.infer<typeof aiLabelSchema>
+
+export interface AiImage {
+  mime: string
+  data: string // base64, no data: prefix
+}
+
+export async function aiMealFromPhoto(image: AiImage, note?: string): Promise<AiMeal> {
+  return aiMealSchema.parse(await api('/api/ai/meal', { method: 'POST', json: { image, text: note } }))
+}
+
+export async function aiMealFromText(text: string): Promise<AiMeal> {
+  return aiMealSchema.parse(await api('/api/ai/meal', { method: 'POST', json: { text } }))
+}
+
+export async function aiReadLabel(image: AiImage): Promise<AiLabel> {
+  return aiLabelSchema.parse(await api('/api/ai/label', { method: 'POST', json: { image } }))
+}
+
+export interface AiUsageRow {
+  provider: string
+  model: string
+  used: number
+  exhausted: boolean
+  busy?: boolean
+  configured: boolean
+}
+
+export async function aiUsage(): Promise<AiUsageRow[]> {
+  return (await api<{ providers: AiUsageRow[] }>('/api/ai/usage')).providers
+}
+
+/** Shrinks a photo to fit 1024 px and re-encodes as JPEG: faster upload, fewer AI tokens. */
+export async function prepareImage(file: Blob, maxSide = 1024): Promise<AiImage> {
+  const bitmap = await createImageBitmap(file)
+  const s = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * s)
+  canvas.height = Math.round(bitmap.height * s)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.82)
+  return { mime: 'image/jpeg', data: dataUrl.slice(dataUrl.indexOf(',') + 1) }
+}

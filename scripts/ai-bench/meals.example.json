@@ -1,0 +1,21 @@
+[
+  {
+    "photo": "lunch-dal-roti.jpg",
+    "items": ["roti", "toor dal", "bhindi sabzi", "salad"],
+    "kcal": 620,
+    "protein": 22,
+    "comment": "3 rotis (weighed 115 g), 1 katori dal, half katori bhindi. Comments are ignored."
+  },
+  {
+    "photo": "breakfast-poha.jpg",
+    "text": "with a cup of chai, 1 tsp sugar",
+    "items": ["poha", "chai"],
+    "kcal": 380
+  },
+  {
+    "text": "2 boiled eggs, 2 slices brown bread with peanut butter and a glass of milk",
+    "items": ["egg", "bread", "peanut butter", "milk"],
+    "kcal": 640,
+    "protein": 34
+  }
+]

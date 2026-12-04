@@ -1,0 +1,145 @@
+import { useEffect, useState } from 'react'
+import { Button, Card, cx, NumberInput, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
+import { MEALS, newId, type Food, type Meal } from '../../db/db'
+import { logFood } from '../../lib/actions'
+import type { AiItem, AiMeal } from '../../lib/api'
+import { bestMatch } from '../../lib/foodIndex'
+import { fmt, scale, type Nutrients } from '../../lib/nutrients'
+import { SearchPanel } from '../add/SearchPanel'
+
+interface Row {
+  ai: AiItem
+  match?: Food
+  use: 'db' | 'ai'
+  grams: number
+  include: boolean
+}
+
+export function aiFood(item: AiItem): Food {
+  const g = item.grams > 0 ? item.grams : 100
+  const f = 100 / g
+  const per100: Nutrients = {
+    kcal: item.kcal * f, protein: item.protein * f, carbs: item.carbs * f, fat: item.fat * f,
+    ...(item.fiber != null ? { fiber: item.fiber * f } : {}),
+  }
+  return { id: `ai:${newId()}`, name: item.name, source: 'ai', per100, portions: [{ label: `${item.qty} ${item.unit}`, grams: g }] }
+}
+
+function rowNutrients(r: Row): Nutrients {
+  return r.use === 'db' && r.match ? scale(r.match.per100, r.grams) : scale(aiFood(r.ai).per100, r.grams)
+}
+
+/**
+ * "AI identifies, the database quantifies": each item the AI found is matched to the food
+ * database, whose numbers are usually more reliable than the model's. You can switch any item to
+ * the AI's own estimate, change the match, fix the grams, or drop it.
+ */
+export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
+  result: AiMeal
+  date: string
+  meal: Meal
+  onDone: (count: number) => void
+  onClose: () => void
+}) {
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [meal, setMeal] = useState<Meal>(initialMeal)
+  const [picking, setPicking] = useState<number | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all(result.items.map(async (ai): Promise<Row> => {
+      const hit = await bestMatch(ai.search || ai.name, ai.grams > 0 ? (ai.kcal / ai.grams) * 100 : undefined).catch(() => undefined)
+      const match = hit?.food
+      // Trust the match only if it is in the same ballpark as the AI's estimate.
+      const dbKcal = match ? scale(match.per100, ai.grams).kcal ?? 0 : 0
+      const plausible = match && ai.kcal > 0 && dbKcal / ai.kcal > 0.5 && dbKcal / ai.kcal < 2
+      return { ai, match, use: plausible ? 'db' : 'ai', grams: Math.round(ai.grams), include: true }
+    })).then((r) => !cancelled && setRows(r))
+    return () => { cancelled = true }
+  }, [result])
+
+  const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs!.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const included = rows?.filter((r) => r.include && r.grams > 0) ?? []
+  const total = included.reduce((s, r) => s + (rowNutrients(r).kcal ?? 0), 0)
+  const protein = included.reduce((s, r) => s + (rowNutrients(r).protein ?? 0), 0)
+
+  const [busy, setBusy] = useState(false)
+  const logAll = async () => {
+    if (busy) return
+    setBusy(true)
+    for (const r of included) {
+      const food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
+      await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
+    }
+    onDone(included.length)
+  }
+
+  if (picking != null) {
+    return (
+      <Sheet title="Choose a match" onClose={() => setPicking(null)}>
+        <SearchPanel autoFocus onPick={(f) => { update(picking, { match: f, use: 'db' }); setPicking(null) }} />
+      </Sheet>
+    )
+  }
+
+  return (
+    <Sheet
+      title="Check what the AI found"
+      onClose={onClose}
+      footer={
+        <Button className="w-full" disabled={!included.length || busy} onClick={() => logAll()}>
+          Log {included.length} item{included.length === 1 ? '' : 's'} · {fmt(total)} kcal · {fmt(protein)} g protein
+        </Button>
+      }
+    >
+      <div className="space-y-3 p-4">
+        <Segmented value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />
+        {result.notes && <p className="text-sm text-muted">{result.notes}</p>}
+        {!rows && <div className="flex justify-center py-8"><Spinner className="text-muted" /></div>}
+        {rows?.length === 0 && <p className="py-6 text-center text-muted">The AI didn't find any food. Try another photo or describe it in words.</p>}
+        {rows?.map((r, i) => {
+          const n = rowNutrients(r)
+          return (
+            <Card key={i} className={cx(!r.include && 'opacity-50')}>
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{r.ai.name}</div>
+                  <div className="text-xs text-muted">
+                    AI: {r.ai.qty} {r.ai.unit} ≈ {fmt(r.ai.grams)} g · {fmt(r.ai.kcal)} kcal · {Math.round(r.ai.confidence * 100)}% sure
+                  </div>
+                </div>
+                <button className="text-sm text-accent" onClick={() => update(i, { include: !r.include })}>{r.include ? 'Remove' : 'Add back'}</button>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2 text-sm">
+                <span className="text-muted">Nutrition from</span>
+                <Segmented
+                  className="flex-1"
+                  value={r.use}
+                  onChange={(use) => (use === 'db' && !r.match ? setPicking(i) : update(i, { use }))}
+                  options={[{ value: 'db', label: 'Database' }, { value: 'ai', label: 'AI estimate' }]}
+                />
+              </div>
+              {r.use === 'db' && r.match && (
+                <button onClick={() => setPicking(i)} className="mt-2 flex w-full items-center gap-2 text-left text-sm">
+                  <SourceTag source={r.match.source} />
+                  <span className="min-w-0 flex-1 truncate">{r.match.name}</span>
+                  <span className="text-accent">Change</span>
+                </button>
+              )}
+
+              <div className="mt-3 flex items-center gap-3">
+                <NumberInput className="h-9 w-20 text-center" value={r.grams} onChange={(g) => update(i, { grams: g ?? 0 })} />
+                <span className="text-sm text-muted">g</span>
+                <span className="tabular ml-auto text-sm">
+                  <b>{fmt(n.kcal)}</b> kcal · P {fmt(n.protein)} · C {fmt(n.carbs)} · F {fmt(n.fat)}
+                </span>
+              </div>
+            </Card>
+          )
+        })}
+        {result.provider && <p className="text-center text-xs text-muted">Recognised by {result.provider}</p>}
+      </div>
+    </Sheet>
+  )
+}

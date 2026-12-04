@@ -1,0 +1,25 @@
+node_modules/
+.DS_Store
+
+# Secrets
+.dev.vars
+.env*
+
+# Your meal photos and benchmark results stay on your PC
+scripts/ai-bench/meals.json
+scripts/ai-bench/*.jpg
+scripts/ai-bench/*.jpeg
+scripts/ai-bench/*.png
+scripts/ai-bench/*.webp
+scripts/ai-bench/results/
+
+# Source downloads for build:foods (large; see README)
+data-src/
+
+# Your app token (also stored as a Worker secret)
+worker/APP_TOKEN.txt
+
+# Build output and local Wrangler state
+dist/
+.wrangler/
+*.tsbuildinfo

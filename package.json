@@ -1,0 +1,13 @@
+{
+  "name": "calorie-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:foods": "node scripts/build-foods.mjs",
+    "ai-bench": "node scripts/ai-bench/bench.mjs"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0",
+    "sharp": "^0.35.6"
+  }
+}

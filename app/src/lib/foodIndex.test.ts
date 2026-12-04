@@ -1,0 +1,60 @@
+import 'fake-indexeddb/auto'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import foodsJson from '../../public/data/foods.json?raw'
+import { bestMatch, searchFoods, wordCoverage } from './foodIndex'
+
+beforeAll(() => {
+  vi.stubGlobal('fetch', async () => new Response(foodsJson))
+})
+
+describe('wordCoverage', () => {
+  it('counts words found in the name or aliases', () => {
+    expect(wordCoverage('toor dal', 'Mixed dal')).toBe(0.5)
+    expect(wordCoverage('toor dal', 'Pigeon peas, cooked', 'toor dal arhar')).toBe(1)
+    expect(wordCoverage('chapatis', 'Chapati/Roti')).toBe(1)
+  })
+})
+
+/** What the AI typically returns for common home food, with its kcal per 100 g estimate. */
+const CASES: [query: string, aiKcalPer100: number, expected: RegExp][] = [
+  ['toor dal', 120, /pigeon peas.*cooked/i],
+  ['chapati', 280, /chapati/i],
+  ['curd', 65, /yogurt|curd/i],
+  ['chaas', 40, /buttermilk/i],
+  ['chole', 160, /chickpea|chana|chole/i],
+  ['white rice', 130, /rice/i],
+  ['boiled egg', 155, /egg.*boiled|boiled egg/i],
+  ['ghee', 880, /butter oil|ghee/i],
+  ['rajma', 140, /rajma|kidney/i],
+  ['poha', 180, /poha/i],
+  ['banana', 90, /^bananas, raw/i],
+  ['whey protein', 390, /whey|protein powder/i],
+]
+
+describe('searchFoods', () => {
+  it.each([
+    ['roti', /^chapati\/roti/i],
+    ['curd', /^yogurt, plain/i],
+    ['banana', /^bananas, raw/i],
+    ['toor dal', /^pigeon peas.*cooked/i],
+    ['white rice', /^boiled rice/i],
+    ['paneer', /^paneer \(full-fat\)/i],
+    ['fried paneer', /^paneer, shallow fried/i],
+    ['vegetable rice', /^(mixed vegetable pulao|chinese fried rice)/i],
+    ['rice vegetable', /^(mixed vegetable pulao|chinese fried rice)/i],
+    ['veg fried rice', /fried rice/i],
+  ])('puts the everyday staple first for "%s"', async (q, expected) => {
+    expect((await searchFoods(q, 1))[0]?.food.name).toMatch(expected)
+  })
+})
+
+describe('bestMatch', () => {
+  it.each(CASES)('%s', async (q, kcal, expected) => {
+    const hit = await bestMatch(q, kcal)
+    expect(hit?.food.name).toMatch(expected)
+  })
+
+  it('returns nothing when no word matches', async () => {
+    expect(await bestMatch('zzqx flurb', 100)).toBeUndefined()
+  })
+})

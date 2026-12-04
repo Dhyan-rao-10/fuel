@@ -1,0 +1,14 @@
+# Copy this file to .dev.vars (never commit .dev.vars). Used by `npm run dev` here and by the
+# AI benchmark (npm run ai-bench in the project folder). The deployed Worker uses
+# `npx wrangler secret put ...` instead.
+
+# Any long random string; paste the same value into the app's Settings.
+APP_TOKEN=local-dev-token-change-me
+
+GEMINI_API_KEY=
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+
+# With no keys yet, uncomment these to try the AI screens with a fake "2 rotis + dal" answer.
+# ALLOW_MOCK=1
+# AI_CHAIN=mock:ok

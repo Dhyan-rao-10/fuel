@@ -1,0 +1,220 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { ActionSheet } from '../../components/ActionSheet'
+import { IconChevron, IconPlus } from '../../components/icons'
+import { toast } from '../../components/toast'
+import { Button, Card, cx, MacroBar, NumberInput, Sheet, SourceTag } from '../../components/ui'
+import { alive, db, MEALS, save, softDelete, type DayStatus, type LogEntry, type Meal } from '../../db/db'
+import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
+import { copyMeal, describeAmount, logWeight, saveMealTemplate, updateEntry } from '../../lib/actions'
+import { addDays, dayKey, prettyDay } from '../../lib/dates'
+import { fmt } from '../../lib/nutrients'
+import { AddSheet } from '../add/AddSheet'
+import { FoodDetail } from '../food/FoodDetail'
+import { NutrientsSheet } from './NutrientsSheet'
+
+export function Today({ banner }: { banner?: React.ReactNode }) {
+  const [date, setDate] = useState(dayKey())
+  const entries = useEntries(date)
+  const current = useTargets()
+  const [adding, setAdding] = useState<{ meal: Meal; tab?: 'search' | 'scan' | 'photo' | 'describe' } | null>(null)
+  const [editing, setEditing] = useState<LogEntry | null>(null)
+  const [menu, setMenu] = useState<Meal | null>(null)
+  const [naming, setNaming] = useState<Meal | null>(null)
+  const [showNutrients, setShowNutrients] = useState(false)
+  const day = useLiveQuery(async () => {
+    const d = await db.days.get(date)
+    return alive(d) ? d : null
+  }, [date])
+  const weight = useLiveQuery(async () => {
+    const w = await db.weights.get(date)
+    return alive(w) ? w.kg : null
+  }, [date])
+
+  const totals = totalsOf(entries ?? [])
+  const t = current?.targets
+  const eaten = totals.values.kcal
+  const remaining = t ? t.kcal - eaten : 0
+  const isToday = date === dayKey()
+
+  const byMeal = (m: Meal) => (entries ?? []).filter((e) => e.meal === m)
+
+  return (
+    <div className="space-y-4 px-4 pb-6">
+      <header className="flex items-center justify-between pt-2">
+        <button className="p-2 text-muted" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><IconChevron dir="left" /></button>
+        <button className="text-[17px] font-semibold" onClick={() => setDate(dayKey())}>{prettyDay(date)}</button>
+        <button className="p-2 text-muted" onClick={() => setDate(addDays(date, 1))} aria-label="Next day"><IconChevron /></button>
+      </header>
+
+      {banner}
+
+      <Card>
+        <div className="flex items-end justify-between">
+          <div>
+            <div className={cx('tabular text-4xl font-semibold tracking-tight', remaining < 0 && 'text-warn')}>
+              {fmt(Math.abs(remaining))}
+            </div>
+            <div className="text-sm text-muted">{remaining >= 0 ? 'kcal left' : 'kcal over'}</div>
+          </div>
+          <div className="tabular text-right text-sm text-muted">
+            <div><b className="text-text">{fmt(eaten)}</b> eaten</div>
+            <div>{t ? `${fmt(t.kcal)} target` : '–'}</div>
+          </div>
+        </div>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${t ? Math.min(100, (eaten / t.kcal) * 100) : 0}%` }} />
+        </div>
+        <div className="mt-4 flex gap-4">
+          <MacroBar label="Protein" value={totals.values.protein} target={t?.protein} color="var(--protein)" />
+          <MacroBar label="Carbs" value={totals.values.carbs} target={t?.carbs} color="var(--carbs)" />
+          <MacroBar label="Fat" value={totals.values.fat} target={t?.fat} color="var(--fat)" />
+        </div>
+      </Card>
+
+      <WeightRow date={date} kg={weight ?? undefined} />
+
+      {MEALS.map((m) => {
+        const list = byMeal(m.id)
+        const kcal = list.reduce((s, e) => s + (entryNutrients(e).kcal ?? 0), 0)
+        return (
+          <section key={m.id}>
+            <div className="flex items-center gap-2 pb-1">
+              <h3 className="font-semibold">{m.label}</h3>
+              <span className="tabular text-sm text-muted">{list.length ? `${fmt(kcal)} kcal` : ''}</span>
+              <button className="ml-auto px-2 text-xl leading-none text-muted" onClick={() => setMenu(m.id)} aria-label={`${m.label} options`}>···</button>
+              <button className="rounded-full bg-accent-soft p-1.5 text-accent" onClick={() => setAdding({ meal: m.id })} aria-label={`Add to ${m.label}`}>
+                <IconPlus />
+              </button>
+            </div>
+            {list.length > 0 && (
+              <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+                {list.map((e) => {
+                  const n = entryNutrients(e)
+                  return (
+                    <button key={e.id} onClick={() => setEditing(e)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate">{e.food.name}</div>
+                        <div className="flex items-center gap-1.5 text-xs text-muted">
+                          {e.aiEstimate && <SourceTag source="ai" />}
+                          <span className="truncate">{describeAmount(e)}</span>
+                        </div>
+                      </div>
+                      <div className="tabular shrink-0 text-right">
+                        <div className="text-sm">{fmt(n.kcal)} <span className="text-xs text-muted">kcal</span></div>
+                        <div className="space-x-1.5 text-xs text-muted">
+                          <span>{Math.round(n.protein ?? 0)}<b className="font-semibold text-[var(--protein)]">P</b></span>
+                          <span>{Math.round(n.carbs ?? 0)}<b className="font-semibold text-[var(--carbs)]">C</b></span>
+                          <span>{Math.round(n.fat ?? 0)}<b className="font-semibold text-[var(--fat)]">F</b></span>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        )
+      })}
+
+      <div className="flex gap-2">
+        <Button variant="secondary" className="flex-1" onClick={() => setShowNutrients(true)}>Nutrients</Button>
+        <Button
+          variant="secondary"
+          className="flex-1"
+          onClick={() => save<DayStatus>('days', { id: date, incomplete: !day?.incomplete })}
+        >
+          {day?.incomplete ? 'Marked incomplete' : 'Mark incomplete'}
+        </Button>
+      </div>
+      {day?.incomplete && (
+        <p className="text-center text-xs text-muted">This day is left out of your expenditure estimate.</p>
+      )}
+      {isToday && !entries?.length && (
+        <p className="text-center text-sm text-muted">Tap + on a meal to log food. Scan, snap a photo or just describe it.</p>
+      )}
+
+      {adding && <AddSheet date={date} meal={adding.meal} initialTab={adding.tab} onClose={() => setAdding(null)} />}
+      {editing && (
+        <FoodDetail
+          food={editing.food}
+          initial={editing}
+          meal={editing.meal}
+          onMealChange={(meal) => setEditing({ ...editing, meal })}
+          submitLabel="Save"
+          onClose={() => setEditing(null)}
+          onSubmit={async (a) => { await updateEntry(editing, { ...a, meal: editing.meal }); setEditing(null) }}
+          onDelete={async () => { await softDelete('entries', editing.id); setEditing(null) }}
+        />
+      )}
+      {menu && (
+        <ActionSheet
+          title={MEALS.find((x) => x.id === menu)!.label}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: 'Scan a barcode', onClick: () => setAdding({ meal: menu, tab: 'scan' }) },
+            { label: 'Snap a photo', onClick: () => setAdding({ meal: menu, tab: 'photo' }) },
+            { label: `Copy from ${prettyDay(addDays(date, -1)).toLowerCase()}`, onClick: async () => {
+              const n = await copyMeal(addDays(date, -1), menu, date)
+              toast(n ? `Copied ${n} item${n === 1 ? '' : 's'}` : 'Nothing to copy')
+            } },
+            ...(byMeal(menu).length ? [{ label: 'Save as a meal', onClick: () => setNaming(menu) }] : []),
+          ]}
+        />
+      )}
+      {naming && (
+        <NameMeal
+          defaultName={`My ${MEALS.find((x) => x.id === naming)!.label.toLowerCase()}`}
+          onClose={() => setNaming(null)}
+          onSave={async (name) => {
+            await saveMealTemplate(name, byMeal(naming))
+            setNaming(null)
+            toast('Meal saved. Find it at the top of Search.')
+          }}
+        />
+      )}
+      {showNutrients && <NutrientsSheet date={date} entries={entries ?? []} onClose={() => setShowNutrients(false)} />}
+    </div>
+  )
+}
+
+function WeightRow({ date, kg }: { date: string; kg?: number }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState<number | undefined>(kg)
+  if (!editing) {
+    return (
+      <button onClick={() => { setValue(kg); setEditing(true) }} className="flex w-full items-center justify-between rounded-2xl bg-surface px-4 py-3">
+        <span className="text-muted">Weight</span>
+        <span className="tabular">{kg != null ? `${fmt(kg, 1)} kg` : <span className="text-accent">Log weigh-in</span>}</span>
+      </button>
+    )
+  }
+  return (
+    <form
+      className="flex items-center gap-2 rounded-2xl bg-surface px-4 py-2"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (value && value > 20 && value < 400) {
+          await logWeight(date, value)
+          setEditing(false)
+        }
+      }}
+    >
+      <span className="flex-1 text-muted">Weight (kg)</span>
+      <NumberInput autoFocus className="h-9 w-24 text-right" value={value} onChange={setValue} />
+      <Button type="submit" className="h-9">Save</Button>
+    </form>
+  )
+}
+
+function NameMeal({ defaultName, onSave, onClose }: { defaultName: string; onSave: (n: string) => void; onClose: () => void }) {
+  const [name, setName] = useState(defaultName)
+  return (
+    <Sheet title="Save meal" onClose={onClose} footer={<Button className="w-full" disabled={!name.trim()} onClick={() => onSave(name.trim())}>Save</Button>}>
+      <div className="p-4">
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} className="h-11 w-full rounded-xl border border-line bg-bg px-3" />
+        <p className="mt-2 text-sm text-muted">Log this whole meal again in one tap from Search.</p>
+      </div>
+    </Sheet>
+  )
+}

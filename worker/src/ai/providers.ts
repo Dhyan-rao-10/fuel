@@ -1,0 +1,154 @@
+import type { Env } from '../env'
+
+export interface AiRequest {
+  system: string
+  text: string
+  image?: { mime: string; data: string }
+}
+
+export type ProviderName = 'gemini' | 'groq' | 'openrouter' | 'workers-ai' | 'mock'
+
+export interface ProviderSpec {
+  provider: ProviderName
+  model: string
+}
+
+/** The provider's free quota is used up (or it's throttling): skip it for the rest of the day. */
+export class RateLimitError extends Error {}
+/** Any other failure: try the next provider, but keep this one for later requests. */
+export class ProviderError extends Error {}
+
+export function parseChain(chain: string): ProviderSpec[] {
+  return chain.split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+    const i = s.indexOf(':')
+    return { provider: s.slice(0, i) as ProviderName, model: s.slice(i + 1) }
+  })
+}
+
+export function isConfigured(spec: ProviderSpec, env: Env): boolean {
+  switch (spec.provider) {
+    case 'gemini': return !!env.GEMINI_API_KEY
+    case 'groq': return !!env.GROQ_API_KEY
+    case 'openrouter': return !!env.OPENROUTER_API_KEY
+    case 'workers-ai': return !!env.AI
+    case 'mock': return env.ALLOW_MOCK === '1'
+    default: return false
+  }
+}
+
+const TIMEOUT_MS = 30_000
+
+async function post(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch (e) {
+    throw new ProviderError(`network: ${e instanceof Error ? e.message : String(e)}`)
+  }
+  const text = await res.text()
+  if (res.status === 429) throw new RateLimitError(text.slice(0, 300))
+  if (!res.ok) throw new ProviderError(`HTTP ${res.status}: ${text.slice(0, 300)}`)
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new ProviderError('response was not JSON')
+  }
+}
+
+async function gemini(spec: ProviderSpec, req: AiRequest, key: string): Promise<string> {
+  const parts: unknown[] = []
+  if (req.image) parts.push({ inline_data: { mime_type: req.image.mime, data: req.image.data } })
+  parts.push({ text: req.text })
+  const json = (await post(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(spec.model)}:generateContent`,
+    { 'x-goog-api-key': key },
+    {
+      systemInstruction: { parts: [{ text: req.system }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+    },
+  )) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
+  const out = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('')
+  if (!out) throw new ProviderError('empty response')
+  return out
+}
+
+function openAiMessages(req: AiRequest) {
+  const content: unknown[] = [{ type: 'text', text: req.text }]
+  if (req.image) content.push({ type: 'image_url', image_url: { url: `data:${req.image.mime};base64,${req.image.data}` } })
+  return [{ role: 'system', content: req.system }, { role: 'user', content }]
+}
+
+async function openAiCompatible(base: string, spec: ProviderSpec, req: AiRequest, key: string, jsonMode: boolean): Promise<string> {
+  const json = (await post(`${base}/chat/completions`, { Authorization: `Bearer ${key}` }, {
+    model: spec.model,
+    messages: openAiMessages(req),
+    temperature: 0.2,
+    max_tokens: 4096,
+    ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+  })) as { choices?: { message?: { content?: string } }[] }
+  const out = json.choices?.[0]?.message?.content
+  if (!out) throw new ProviderError('empty response')
+  return out
+}
+
+async function workersAi(spec: ProviderSpec, req: AiRequest, ai: Ai): Promise<string> {
+  let res: unknown
+  try {
+    res = await (ai as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(spec.model, {
+      messages: openAiMessages(req), max_tokens: 4096, temperature: 0.2,
+    })
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    // Free allocation used up, or capacity errors
+    if (/allocation|429|rate|capacity|4006/i.test(msg)) throw new RateLimitError(msg)
+    throw new ProviderError(msg)
+  }
+  const r = (res as { response?: unknown }).response
+  if (r == null) throw new ProviderError('empty response')
+  return typeof r === 'string' ? r : JSON.stringify(r)
+}
+
+/** Fake provider for local tests: model "ratelimit" always 429s, "fail" errors, "ok" returns a meal. */
+function mock(spec: ProviderSpec): string {
+  if (spec.model === 'ratelimit') throw new RateLimitError('mock rate limit')
+  if (spec.model === 'fail') throw new ProviderError('mock failure')
+  if (spec.model === 'garbage') return 'sorry, I cannot help'
+  return JSON.stringify({
+    items: [
+      { name: 'Chapati', search: 'chapati', qty: 2, unit: 'rotis', grams: 80, kcal: 240, protein: 7, carbs: 40, fat: 5, fiber: 4, confidence: 0.8 },
+      { name: 'Toor dal (arhar)', search: 'toor dal', qty: 1, unit: 'katori', grams: 150, kcal: 180, protein: 9, carbs: 22, fat: 6, confidence: 0.7 },
+    ],
+    notes: 'Mock result',
+  })
+}
+
+export async function callProvider(spec: ProviderSpec, req: AiRequest, env: Env): Promise<string> {
+  switch (spec.provider) {
+    case 'gemini': return gemini(spec, req, env.GEMINI_API_KEY!)
+    case 'groq': return openAiCompatible('https://api.groq.com/openai/v1', spec, req, env.GROQ_API_KEY!, true)
+    // Free OpenRouter models don't all support JSON mode, so rely on the prompt + lenient parsing.
+    case 'openrouter': return openAiCompatible('https://openrouter.ai/api/v1', spec, req, env.OPENROUTER_API_KEY!, false)
+    case 'workers-ai': return workersAi(spec, req, env.AI!)
+    case 'mock': return mock(spec)
+  }
+}
+
+/** Models often wrap JSON in ``` fences or add a sentence; pull out the outermost object. */
+export function extractJson(text: string): unknown {
+  const cleaned = text.replace(/```(?:json)?/gi, '').trim()
+  try {
+    return JSON.parse(cleaned)
+  } catch {
+    const a = cleaned.indexOf('{'), b = cleaned.lastIndexOf('}')
+    if (a >= 0 && b > a) {
+      try { return JSON.parse(cleaned.slice(a, b + 1)) } catch { /* fall through */ }
+    }
+    throw new ProviderError('model did not return valid JSON')
+  }
+}
