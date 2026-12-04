@@ -4,7 +4,7 @@ import { Button, Card, ErrorNote, Field, Input, NumberInput, Spinner } from '../
 import { alive, db, setSetting, SETTING, type Targets } from '../../db/db'
 import { useSetting, useTargets, type StoredProfile } from '../../db/hooks'
 import { describeAmount, maybeRunCheckin } from '../../lib/actions'
-import { aiUsage, type AiUsageRow, type ServerConfig } from '../../lib/api'
+import { aiUsage, testAiProviders, type AiProviderTest, type AiUsageRow, type ServerConfig } from '../../lib/api'
 import { entryNutrients } from '../../db/hooks'
 import { fmt } from '../../lib/nutrients'
 import { exportAll, getSyncState, importAll, onSyncState, syncNow } from '../../lib/sync'
@@ -137,6 +137,9 @@ function ServerSettings() {
   const [testing, setTesting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sync, setSync] = useState<Awaited<ReturnType<typeof getSyncState>> | null>(null)
+  const [tests, setTests] = useState<Map<string, AiProviderTest> | null>(null)
+  const [checking, setChecking] = useState(false)
+  const connected = !!server?.token
 
   // Fill the fields when the saved config loads or changes (adjusting state during render, not in an effect).
   const [shown, setShown] = useState(server)
@@ -148,6 +151,23 @@ function ServerSettings() {
     void getSyncState().then(setSync)
     return onSyncState(setSync)
   }, [])
+  // Show today's AI usage as soon as Settings opens, not only after "Save and test".
+  useEffect(() => {
+    if (connected) void aiUsage().then(setUsage, () => {})
+  }, [connected])
+
+  const checkProviders = async () => {
+    setChecking(true)
+    try {
+      const results = await testAiProviders()
+      setTests(new Map(results.map((r) => [`${r.provider}:${r.model}`, r])))
+      setUsage(await aiUsage())
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Test failed')
+    } finally {
+      setChecking(false)
+    }
+  }
 
   const test = async () => {
     setTesting(true); setError(null); setUsage(null)
@@ -177,17 +197,33 @@ function ServerSettings() {
       {error && <ErrorNote>{error}</ErrorNote>}
       {usage && (
         <div className="divide-y divide-line rounded-xl border border-line text-sm">
-          {usage.map((u) => (
-            <div key={`${u.provider}:${u.model}`} className="flex items-center gap-2 px-3 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="truncate">{u.provider}</div>
-                <div className="truncate text-xs text-muted">{u.model}</div>
+          {usage.map((u) => {
+            const t = tests?.get(`${u.provider}:${u.model}`)
+            const err = t ? t.error : u.lastError
+            return (
+              <div key={`${u.provider}:${u.model}`} className="px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{u.provider}</div>
+                    <div className="truncate text-xs text-muted">{u.model}</div>
+                  </div>
+                  {t ? (
+                    <span className={t.ok ? 'text-good' : 'text-bad'}>{t.ok ? `works · ${(t.ms / 1000).toFixed(1)} s` : 'failed'}</span>
+                  ) : (
+                    <span className={u.configured ? (u.exhausted || u.busy ? 'text-warn' : 'text-good') : 'text-muted'}>
+                      {!u.configured ? 'no key' : u.exhausted ? 'limit hit today' : u.busy ? 'busy, retrying soon' : `${u.used} used today`}
+                    </span>
+                  )}
+                </div>
+                {u.configured && err && !t?.ok && <p className="mt-1 line-clamp-2 text-xs break-all text-muted">{err}</p>}
               </div>
-              <span className={u.configured ? (u.exhausted || u.busy ? 'text-warn' : 'text-good') : 'text-muted'}>
-                {!u.configured ? 'no key' : u.exhausted ? 'limit hit today' : u.busy ? 'busy, retrying soon' : `${u.used} used today`}
-              </span>
-            </div>
-          ))}
+            )
+          })}
+          <div className="px-3 py-2">
+            <Button variant="ghost" className="h-9 w-full" disabled={checking} onClick={() => checkProviders()}>
+              {checking ? <Spinner /> : 'Test each AI now'}
+            </Button>
+          </div>
         </div>
       )}
       {server && (

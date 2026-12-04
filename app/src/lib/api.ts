@@ -111,10 +111,25 @@ export interface AiUsageRow {
   exhausted: boolean
   busy?: boolean
   configured: boolean
+  /** Today's most recent error from this provider, if any. */
+  lastError?: string | null
 }
 
 export async function aiUsage(): Promise<AiUsageRow[]> {
   return (await api<{ providers: AiUsageRow[] }>('/api/ai/usage')).providers
+}
+
+export interface AiProviderTest {
+  provider: string
+  model: string
+  ok: boolean
+  ms: number
+  error?: string
+}
+
+/** Sends one small request to every configured AI provider (uses one request of each free quota). */
+export async function testAiProviders(): Promise<AiProviderTest[]> {
+  return (await api<{ results: AiProviderTest[] }>('/api/ai/test', { method: 'POST' })).results
 }
 
 /** Shrinks a photo to fit 1024 px and re-encodes as JPEG: faster upload, fewer AI tokens. */

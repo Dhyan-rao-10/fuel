@@ -10,6 +10,7 @@ interface UsageRow {
   used: number
   exhausted: number
   cooldown_until: number
+  last_error: string | null
 }
 
 /** Overloaded or timing out: skip it for this long, then try it again. */
@@ -17,17 +18,19 @@ const COOLDOWN_MS = 15 * 60_000
 const isOverloaded = (msg: string) => /HTTP 50[234]|UNAVAILABLE|overloaded|timed? ?out|aborted|network:/i.test(msg)
 
 export async function usageToday(env: Env): Promise<Map<string, UsageRow>> {
-  const { results } = await env.DB.prepare('SELECT provider, model, used, exhausted, cooldown_until FROM ai_usage WHERE day = ?').bind(today()).all<UsageRow>()
+  const { results } = await env.DB.prepare('SELECT provider, model, used, exhausted, cooldown_until, last_error FROM ai_usage WHERE day = ?').bind(today()).all<UsageRow>()
   return new Map(results.map((r) => [`${r.provider}:${r.model}`, r]))
 }
 
-async function record(env: Env, spec: ProviderSpec, outcome: 'ok' | 'exhausted' | 'error', error?: string) {
+/** `reset`: a successful test clears today's "limit hit" mark, so the provider is tried again. */
+async function record(env: Env, spec: ProviderSpec, outcome: 'ok' | 'exhausted' | 'error', error?: string, reset = false) {
   const cooldown = outcome === 'error' && error && isOverloaded(error) ? Date.now() + COOLDOWN_MS : 0
   await env.DB.prepare(
     `INSERT INTO ai_usage (day, provider, model, used, exhausted, last_error, cooldown_until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT(day, provider, model) DO UPDATE SET
-       used = used + ?4, exhausted = MAX(exhausted, ?5), last_error = COALESCE(?6, last_error), cooldown_until = ?7`,
-  ).bind(today(), spec.provider, spec.model, outcome === 'ok' ? 1 : 0, outcome === 'exhausted' ? 1 : 0, error ?? null, cooldown).run()
+       used = used + ?4, exhausted = CASE WHEN ?8 THEN 0 ELSE MAX(exhausted, ?5) END,
+       last_error = CASE WHEN ?8 THEN NULL ELSE COALESCE(?6, last_error) END, cooldown_until = ?7`,
+  ).bind(today(), spec.provider, spec.model, outcome === 'ok' ? 1 : 0, outcome === 'exhausted' ? 1 : 0, error ?? null, cooldown, reset ? 1 : 0).run()
 }
 
 export class AllProvidersFailed extends Error {
@@ -70,6 +73,40 @@ export async function usageReport(env: Env) {
   const usage = await usageToday(env)
   return parseChain(env.AI_CHAIN ?? '').map((spec) => {
     const u = usage.get(`${spec.provider}:${spec.model}`)
-    return { provider: spec.provider, model: spec.model, used: u?.used ?? 0, exhausted: !!u?.exhausted, busy: (u?.cooldown_until ?? 0) > Date.now(), configured: isConfigured(spec, env) }
+    return {
+      provider: spec.provider, model: spec.model, used: u?.used ?? 0, exhausted: !!u?.exhausted,
+      busy: (u?.cooldown_until ?? 0) > Date.now(), configured: isConfigured(spec, env), lastError: u?.last_error ?? null,
+    }
   })
+}
+
+export interface ProviderTest {
+  provider: string
+  model: string
+  ok: boolean
+  ms: number
+  error?: string
+}
+
+/**
+ * Sends one small request to every configured provider (ignoring today's limits and cooldowns) and
+ * reports which ones answer with valid output. Outcomes are recorded like normal requests, so a
+ * provider that works again is used again straight away.
+ */
+export async function testProviders<T>(env: Env, req: AiRequest, schema: z.ZodType<T>): Promise<ProviderTest[]> {
+  const specs = parseChain(env.AI_CHAIN ?? '').filter((s) => isConfigured(s, env))
+  return Promise.all(specs.map(async (spec): Promise<ProviderTest> => {
+    const started = Date.now()
+    const base = { provider: spec.provider, model: spec.model }
+    try {
+      const parsed = schema.safeParse(extractJson(await callProvider(spec, req, env)))
+      if (!parsed.success) throw new ProviderError(`unexpected JSON shape: ${parsed.error.issues[0]?.message ?? ''}`)
+      await record(env, spec, 'ok', undefined, true)
+      return { ...base, ok: true, ms: Date.now() - started }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      await record(env, spec, e instanceof RateLimitError ? 'exhausted' : 'error', msg.slice(0, 300))
+      return { ...base, ok: false, ms: Date.now() - started, error: e instanceof RateLimitError ? 'Rate limited (free quota used up for now)' : msg.slice(0, 200) }
+    }
+  }))
 }

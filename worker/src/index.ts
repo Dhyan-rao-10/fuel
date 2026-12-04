@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { AllProvidersFailed, runChain, usageReport } from './ai/chain'
+import { AllProvidersFailed, runChain, testProviders, usageReport } from './ai/chain'
 import { LABEL_SYSTEM, MEAL_SYSTEM, mealUserText } from './ai/prompts'
 import { imageSchema, labelSchema, mealSchema } from './ai/schemas'
 import type { Env } from './env'
@@ -65,6 +65,11 @@ app.post('/api/ai/label', async (c) => {
 })
 
 app.get('/api/ai/usage', async (c) => c.json({ providers: await usageReport(c.env) }))
+
+// One tiny text request to each configured provider, to see which ones work right now.
+app.post('/api/ai/test', async (c) => c.json({
+  results: await testProviders(c.env, { system: MEAL_SYSTEM, text: mealUserText('1 boiled egg', false) }, mealSchema),
+}))
 
 app.post('/api/sync/push', async (c) => {
   const b = await body(c, pushSchema)
