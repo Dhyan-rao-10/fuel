@@ -213,8 +213,6 @@ const ALIASES = [
   [/^boiled rice \(uble chawal\)$/, 'plain rice white rice steamed rice chawal'],
   [/^plain parantha\/paratha$/, 'paratha parantha'],
   [/^cumin pulao/, 'jeera rice'],
-  [/^mixed vegetable pulao$/, 'vegetable rice veg rice veg pulao'],
-  [/^chinese fried rice$/, 'veg fried rice vegetable fried rice'],
   [/^vegetable biryani/, 'veg biryani'],
   [/^plain omelette/, 'omelette omelet'],
   [/^plain khitchdi/, 'khichdi'],
@@ -319,7 +317,38 @@ CURATED.push(
 );
 const curated = CURATED.map((c) => [c.id, c.name, 'label', NUTRIENTS.map((k) => c.per100[k] ?? null), c.portions, c.category ?? 'Dairy', c.alias]);
 
-const out = { v: 1, built: new Date().toISOString().slice(0, 10), nutrients: NUTRIENTS, foods: [...curated, ...indb, ...usda] };
+// Home-style dishes built from USDA ingredients, grams per 100 g of finished dish. INDB's versions
+// of these are mostly vegetables and water (its "Chinese fried rice" is 121 kcal and 13 g carbs per
+// 100 g, below plain cooked rice at 130 kcal and 28 g), so a mostly-rice home plate came out ~15% low.
+const HOME_DISHES = [
+  {
+    id: 'home:veg-fried-rice', name: 'Vegetable fried rice (home-style)',
+    alias: 'veg fried rice vegetable fried rice vegetable rice veg rice',
+    parts: [['168878', 68], ['170472', 24], ['171017', 4], ['174277', 2]], // rice, mixed veg, sunflower oil, soy sauce
+    portions: [['1 plate', 260], ['1 katori', 150]],
+  },
+  {
+    id: 'home:veg-pulao', name: 'Vegetable pulao (home-style)',
+    alias: 'veg pulao vegetable pulao pulav pulav vegetable rice veg rice',
+    parts: [['168878', 70], ['170472', 24], ['173412', 4]], // rice, mixed veg, ghee
+    portions: [['1 plate', 260], ['1 katori', 150]],
+  },
+];
+const usdaById = new Map(usda.map((r) => [r[0].slice('usda:'.length), r]));
+const homeDishes = HOME_DISHES.map((d) => {
+  const per100 = NUTRIENTS.map((_, i) => {
+    let sum = 0;
+    for (const [id, grams] of d.parts) {
+      const v = usdaById.get(id)?.[3][i];
+      if (v == null) return null; // only report a nutrient every ingredient has
+      sum += (v * grams) / 100;
+    }
+    return round(sum);
+  });
+  return [d.id, d.name, 'home', per100, d.portions, 'Indian dish', d.alias];
+});
+
+const out = { v: 1, built: new Date().toISOString().slice(0, 10), nutrients: NUTRIENTS, foods: [...curated, ...homeDishes, ...indb, ...usda] };
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, JSON.stringify(out));
 console.log(`INDB: ${indb.length} dishes (${dropped.length} implausible rows dropped), USDA: ${usda.length} foods`);

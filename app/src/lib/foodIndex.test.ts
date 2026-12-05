@@ -33,6 +33,8 @@ const CASES: [query: string, aiKcalPer100: number, expected: RegExp][] = [
   ['Super You fermented yeast protein powder (chocolate)', 400, /^superyou chocolate/i],
   ['large bananas', 89, /^bananas, raw/i],
   ['peanut butter', 590, /^peanut butter/i],
+  // What the AI said for 260 g of home veg rice (390 kcal)
+  ['Vegetable fried rice / pulao', 150, /home-style/i],
 ]
 
 describe('searchFoods', () => {
@@ -44,9 +46,10 @@ describe('searchFoods', () => {
     ['white rice', /^boiled rice/i],
     ['paneer', /^paneer \(full-fat\)/i],
     ['fried paneer', /^paneer, shallow fried/i],
-    ['vegetable rice', /^(mixed vegetable pulao|chinese fried rice)/i],
-    ['rice vegetable', /^(mixed vegetable pulao|chinese fried rice)/i],
-    ['veg fried rice', /fried rice/i],
+    ['vegetable rice', /home-style/i],
+    ['rice vegetable', /home-style/i],
+    ['veg pulao', /^vegetable pulao \(home-style\)/i],
+    ['veg fried rice', /^vegetable fried rice \(home-style\)/i],
     ['akshayakalpa milk', /^akshayakalpa organic cow milk/i],
     ['yeast protein', /^superyou/i],
     ['peanut butter', /^peanut butter, smooth style, with salt/i],
