@@ -23,3 +23,6 @@ worker/APP_TOKEN.txt
 dist/
 .wrangler/
 *.tsbuildinfo
+
+# Local editor and Claude Code settings
+.claude/

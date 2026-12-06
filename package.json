@@ -1,6 +1,7 @@
 {
-  "name": "calorie-tracker",
+  "name": "fuel",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build:foods": "node scripts/build-foods.mjs",

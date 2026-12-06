@@ -1,12 +1,15 @@
 # Fuel: a personal calorie tracker for iPhone
 
-A Home Screen web app for one person. It supports:
+A Home Screen web app for one person, built for Indian food. It supports:
 
 - **Logging food** by barcode scan, meal photo, a typed or dictated description, search across about 8,000 Indian and generic foods, or quick add.
+- **Restaurant dishes:** name the place ("California Burrito paneer rice bowl, regular") and it looks up the chain's listed nutrition on the web.
 - **Adaptive targets** in the style of MacroFactor, for building muscle.
 - **Tracking** of your weight trend, micronutrients against ICMR-NIN targets, recipes, saved meals and favourites.
 
-It works offline, and backs up to your own free Cloudflare account.
+It works offline, and backs up to your own free Cloudflare account. There are no user accounts: each person deploys their own copy, and one secret token links the phone to it.
+
+**How the AI is used:** the AI only identifies the food and the portion. The calories and macros come from the food database (INDB, USDA, or the restaurant's own listing), and every item can be checked and corrected before it's logged. The app remembers your corrections for next time.
 
 ```
 app/       the iPhone app (React + Vite PWA). All data lives on the phone in IndexedDB.
@@ -14,7 +17,9 @@ worker/    Cloudflare Worker: serves the app, holds the AI keys, runs the AI fal
 scripts/   build-foods.mjs (food database), ai-bench/ (compare AI models on your meals)
 ```
 
-Everything runs on free plans: Cloudflare Workers and D1, Google AI Studio, Groq and OpenRouter.
+Everything runs on free plans: Cloudflare Workers and D1, Google AI Studio, Groq, OpenRouter and Tavily.
+
+The guide below is for deploying your own copy from Windows (macOS and Linux work the same, in any shell).
 
 ---
 
@@ -45,7 +50,7 @@ npm install --prefix worker
 | OpenRouter key | https://openrouter.ai/settings/keys | Optional: one more fallback |
 | Tavily API key | https://app.tavily.com | Recommended: looks up restaurant dishes on the web (free: 1,000 searches a month, no card) |
 
-Free limits change without notice, so none are promised here. The app shows how many AI uses each provider has had today under **Settings → Server, AI and backup**. On free tiers your photos may be used to improve the models, which you said is fine.
+Free limits change without notice, so none are promised here. The app shows how many AI uses each provider has had today under **Settings → Server, AI and backup**. On free tiers, providers may use your photos and descriptions to improve their models.
 
 ## 3. Deploy (once, then a single command for each update)
 
@@ -67,7 +72,12 @@ Create the backup database:
 npx wrangler d1 create fuel
 ```
 
-Copy the `database_id` it prints into `worker/wrangler.jsonc`, replacing `00000000-0000-0000-0000-000000000000` in the **first** `d1_databases` block (the one not under `env.local`). Then create the tables:
+Open `worker/wrangler.jsonc` and make two changes:
+
+- Put the `database_id` that was just printed in the **first** `d1_databases` block, the one not under `env.local`.
+- Set `account_id` to your own account ID. `npx wrangler whoami` shows it.
+
+Then create the tables:
 
 ```powershell
 npm run db:migrate
@@ -213,7 +223,7 @@ When building the food database, some INDB rows are dropped on purpose:
 
 ## 8. Versions and rolling back
 
-Every change is a git commit in the private GitHub repo `Dhyan-rao-10/fuel`, and each version that went live has a tag (`git tag` lists them; `v1-baseline` is the version from before the improvements).
+Every change is a git commit, and each version that went live has a tag (`git tag` lists them; `v1-baseline` is the first working version).
 
 **The app broke after an update?** Roll the live site back first (takes seconds, no rebuild), then fix the code:
 
@@ -240,10 +250,10 @@ Every push to GitHub runs the type checks, tests, lint and a build (`.github/wor
 To turn it on (about 3 minutes):
 
 1. In the Cloudflare dashboard, go to **My Profile → API Tokens → Create Token** and use the **Edit Cloudflare Workers** template. Add one more permission: **Account → D1 → Edit**. Create it and copy the token.
-2. Run this, and paste the token when it asks:
+2. Run this in the project folder, and paste the token when it asks:
 
 ```powershell
-gh secret set CLOUDFLARE_API_TOKEN --repo Dhyan-rao-10/fuel
+gh secret set CLOUDFLARE_API_TOKEN
 ```
 
 From then on, `git push` to `main` tests, applies database migrations and deploys. A failed test stops the deploy.
@@ -253,4 +263,10 @@ From then on, `git push` to `main` tests, applies database migrations and deploy
 - Indian Nutrient Databank (INDB), Vijayakumar et al., 2024, Anuvaad / University of Edinburgh.
 - USDA FoodData Central, SR Legacy (public domain).
 - Open Food Facts product data, ODbL, looked up live by barcode.
-- Micronutrient targets approximate ICMR-NIN 2020 RDAs. This is not medical advice.
+- Micronutrient targets approximate ICMR-NIN 2020 RDAs.
+
+Nutrition numbers are estimates and this is not medical advice. The food data stays under its sources' own terms. INDB is credited above, USDA data is public domain, and Open Food Facts data is ODbL.
+
+## License
+
+The code is under the MIT License (see [LICENSE](LICENSE)).
