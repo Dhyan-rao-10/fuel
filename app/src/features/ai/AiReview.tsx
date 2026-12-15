@@ -4,7 +4,7 @@ import { cx } from '../../lib/cx'
 import { MEALS, newId, save, type CustomFood, type Food, type Meal } from '../../db/db'
 import { logFood } from '../../lib/actions'
 import { loadMemory, recall, remember } from '../../lib/aiMemory'
-import { lookupDish, type AiItem, type AiMeal } from '../../lib/api'
+import { lookupDish, providerLabel, type AiItem, type AiMeal } from '../../lib/api'
 import { bestMatch } from '../../lib/foodIndex'
 import { labelledGrams } from '../../lib/portions'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
@@ -206,7 +206,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
             </Card>
           )
         })}
-        {result.provider && <p className="text-center text-xs text-muted">Recognised by {result.provider}</p>}
+        {result.provider && <p className="text-center text-xs text-muted">Recognised by {providerLabel(result.provider)}</p>}
       </div>
     </Sheet>
   )

@@ -1,4 +1,5 @@
 import type { Env } from '../env'
+import { askLaptop } from './laptopClient'
 
 export interface AiRequest {
   system: string
@@ -8,7 +9,7 @@ export interface AiRequest {
   timeoutMs?: number
 }
 
-export type ProviderName = 'gemini' | 'groq' | 'openrouter' | 'workers-ai' | 'mock'
+export type ProviderName = 'gemini' | 'groq' | 'openrouter' | 'workers-ai' | 'laptop' | 'mock'
 
 export interface ProviderSpec {
   provider: ProviderName
@@ -16,9 +17,18 @@ export interface ProviderSpec {
 }
 
 /** The provider's free quota is used up (or it's throttling): skip it for the rest of the day. */
-export class RateLimitError extends Error {}
+export class RateLimitError extends Error {
+  /** When the limit resets (ms), if known: try again then instead of waiting for the next day. */
+  retryAt?: number
+  constructor(message: string, retryAt?: number) {
+    super(message)
+    this.retryAt = retryAt
+  }
+}
 /** Any other failure: try the next provider, but keep this one for later requests. */
 export class ProviderError extends Error {}
+/** The laptop is off: normal, so it isn't recorded as a failure. */
+export class OfflineError extends Error {}
 
 export function parseChain(chain: string): ProviderSpec[] {
   return chain.split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
@@ -33,6 +43,7 @@ export function isConfigured(spec: ProviderSpec, env: Env): boolean {
     case 'groq': return !!env.GROQ_API_KEY
     case 'openrouter': return !!env.OPENROUTER_API_KEY
     case 'workers-ai': return !!env.AI
+    case 'laptop': return !!env.LAPTOP
     case 'mock': return env.ALLOW_MOCK === '1'
     default: return false
   }
@@ -124,6 +135,16 @@ async function workersAi(spec: ProviderSpec, req: AiRequest, ai: Ai): Promise<st
   return typeof r === 'string' ? r : JSON.stringify(r)
 }
 
+/** Claude Code on your own laptop, signed in with your own plan. */
+async function laptop(spec: ProviderSpec, req: AiRequest, ns: DurableObjectNamespace): Promise<string> {
+  const { timeoutMs = TIMEOUT_MS, ...rest } = req
+  const r = await askLaptop(ns, { ...rest, model: spec.model, timeoutMs })
+  if (r.ok) return r.text
+  if (r.kind === 'offline') throw new OfflineError(r.error)
+  if (r.kind === 'limit') throw new RateLimitError(r.error, r.retryAt)
+  throw new ProviderError(r.error)
+}
+
 /** Fake provider for tests: "ratelimit" 429s, "busy" is overloaded, "fail" errors, "garbage" returns non-JSON, "ok" returns a meal, "restaurant" a named restaurant dish, "dish"/"nodish" a web lookup. */
 function mock(spec: ProviderSpec): string {
   if (spec.model === 'ratelimit') throw new RateLimitError('mock rate limit')
@@ -156,6 +177,7 @@ export async function callProvider(spec: ProviderSpec, req: AiRequest, env: Env)
     // Free OpenRouter models don't all support JSON mode, so rely on the prompt + lenient parsing.
     case 'openrouter': return openAiCompatible('https://openrouter.ai/api/v1', spec, req, env.OPENROUTER_API_KEY!, false)
     case 'workers-ai': return workersAi(spec, req, env.AI!)
+    case 'laptop': return laptop(spec, req, env.LAPTOP!)
     case 'mock': return mock(spec)
   }
 }

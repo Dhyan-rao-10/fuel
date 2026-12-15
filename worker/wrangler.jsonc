@@ -22,6 +22,12 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	// Claude Code on your laptop, through the small fuel-laptop Worker (wrangler.laptop.jsonc).
+	"durable_objects": {
+		"bindings": [
+			{ "name": "LAPTOP", "class_name": "Laptop", "script_name": "fuel-laptop" }
+		]
+	},
 	// Workers AI: a no-extra-account fallback model on Cloudflare's free daily allowance.
 	"ai": {
 		"binding": "AI"
@@ -29,8 +35,9 @@
 	"vars": {
 		// Tried in order; providers without a key are skipped, and one that hits its daily limit is
 		// skipped until midnight UTC. Format: provider:model, comma-separated.
+		// "laptop:opus" is Claude on your own laptop, used only while it's on (see README).
 		// Re-order after running the benchmark (scripts/ai-bench).
-		"AI_CHAIN": "gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free,workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct"
+		"AI_CHAIN": "laptop:opus,gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free,workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct"
 	},
 	"observability": {
 		"enabled": true
@@ -39,6 +46,11 @@
 		// `npm run dev`: fully offline, no Workers AI binding (that one needs a Cloudflare login).
 		// Vars are not inherited by environments: local runs read AI_CHAIN from .dev.vars instead.
 		"local": {
+			"durable_objects": {
+				"bindings": [
+					{ "name": "LAPTOP", "class_name": "Laptop", "script_name": "fuel-laptop" }
+				]
+			},
 			"d1_databases": [
 				{
 					"binding": "DB",

@@ -11,6 +11,8 @@ export interface Env {
   OPENROUTER_API_KEY?: string
   /** Web search for restaurant and brand dishes (tavily.com, free plan). */
   TAVILY_API_KEY?: string
+  /** Claude Code on your own laptop (src/laptop.ts), when the laptop is on. */
+  LAPTOP?: DurableObjectNamespace
   /** Local testing only: enables the fake "mock" provider. */
   ALLOW_MOCK?: string
 }

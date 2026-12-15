@@ -145,6 +145,13 @@ export interface AiUsageRow {
   configured: boolean
   /** Today's most recent error from this provider, if any. */
   lastError?: string | null
+  /** Only for your laptop: whether it is connected right now. */
+  online?: boolean
+}
+
+/** "laptop:opus" -> "Claude on your laptop (opus)"; other providers are shown as they are. */
+export function providerLabel(id: string): string {
+  return id.startsWith('laptop:') ? `Claude on your laptop (${id.slice(7)})` : id
 }
 
 export async function aiUsage(): Promise<AiUsageRow[]> {

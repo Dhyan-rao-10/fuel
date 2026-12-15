@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Env } from '../env'
-import { callProvider, extractJson, isConfigured, parseChain, ProviderError, RateLimitError, type AiRequest, type ProviderSpec } from './providers'
+import { laptopOnline } from './laptopClient'
+import { callProvider, extractJson, isConfigured, OfflineError, parseChain, ProviderError, RateLimitError, type AiRequest, type ProviderSpec } from './providers'
 
 const today = () => new Date().toISOString().slice(0, 10) // UTC day, matching most free-tier resets
 
@@ -25,14 +26,25 @@ export async function usageToday(env: Env): Promise<Map<string, UsageRow>> {
 }
 
 /** `reset`: a successful test clears today's "limit hit" mark, so the provider is tried again. */
-async function record(env: Env, spec: ProviderSpec, outcome: 'ok' | 'exhausted' | 'error', error?: string, reset = false) {
-  const cooldown = outcome === 'error' && error && isOverloaded(error) ? Date.now() + COOLDOWN_MS : 0
+async function record(env: Env, spec: ProviderSpec, outcome: 'ok' | 'exhausted' | 'error', error?: string, reset = false, retryAt = 0) {
+  const cooldown = outcome === 'error' && error && isOverloaded(error) ? Date.now() + COOLDOWN_MS : retryAt
   await env.DB.prepare(
     `INSERT INTO ai_usage (day, provider, model, used, exhausted, last_error, cooldown_until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
      ON CONFLICT(day, provider, model) DO UPDATE SET
        used = used + ?4, exhausted = CASE WHEN ?8 THEN 0 ELSE MAX(exhausted, ?5) END,
        last_error = CASE WHEN ?8 THEN NULL ELSE COALESCE(?6, last_error) END, cooldown_until = ?7`,
   ).bind(today(), spec.provider, spec.model, outcome === 'ok' ? 1 : 0, outcome === 'exhausted' ? 1 : 0, error ?? null, cooldown, reset ? 1 : 0).run()
+}
+
+async function recordFailure(env: Env, spec: ProviderSpec, e: unknown) {
+  if (e instanceof OfflineError) return
+  const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300)
+  if (e instanceof RateLimitError) {
+    // A known reset time (Claude's 5-hour window) pauses the provider until then, not for the whole day.
+    if (e.retryAt) return record(env, spec, 'error', msg, false, e.retryAt)
+    return record(env, spec, 'exhausted', msg)
+  }
+  return record(env, spec, 'error', msg)
 }
 
 export class AllProvidersFailed extends Error {
@@ -71,7 +83,7 @@ export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       attempts.push(`${label}: ${msg.slice(0, 160)}`)
-      await record(env, spec, e instanceof RateLimitError ? 'exhausted' : 'error', msg.slice(0, 300))
+      await recordFailure(env, spec, e)
     }
   }
   throw new AllProvidersFailed(attempts)
@@ -79,11 +91,14 @@ export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>
 
 export async function usageReport(env: Env) {
   const usage = await usageToday(env)
-  return parseChain(env.AI_CHAIN ?? '').map((spec) => {
+  const specs = parseChain(env.AI_CHAIN ?? '')
+  const online = env.LAPTOP && specs.some((s) => s.provider === 'laptop') ? await laptopOnline(env.LAPTOP) : false
+  return specs.map((spec) => {
     const u = usage.get(`${spec.provider}:${spec.model}`)
     return {
       provider: spec.provider, model: spec.model, used: u?.used ?? 0, exhausted: !!u?.exhausted,
       busy: (u?.cooldown_until ?? 0) > Date.now(), configured: isConfigured(spec, env), lastError: u?.last_error ?? null,
+      ...(spec.provider === 'laptop' ? { online } : {}),
     }
   })
 }
@@ -113,8 +128,8 @@ export async function testProviders<T>(env: Env, req: AiRequest, schema: z.ZodTy
       return { ...base, ok: true, ms: Date.now() - started }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
-      await record(env, spec, e instanceof RateLimitError ? 'exhausted' : 'error', msg.slice(0, 300))
-      return { ...base, ok: false, ms: Date.now() - started, error: e instanceof RateLimitError ? 'Rate limited (free quota used up for now)' : msg.slice(0, 200) }
+      await recordFailure(env, spec, e)
+      return { ...base, ok: false, ms: Date.now() - started, error: e instanceof RateLimitError && !e.retryAt ? 'Rate limited (free quota used up for now)' : msg.slice(0, 200) }
     }
   }))
 }

@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --env local",
-    "deploy": "npm --prefix ../app run build && wrangler deploy --env=\"\"",
+    "dev": "wrangler dev --env local -c wrangler.jsonc -c wrangler.laptop.jsonc",
+    "deploy": "npm --prefix ../app run build && wrangler deploy -c wrangler.laptop.jsonc --env=\"\" && wrangler deploy --env=\"\"",
     "db:migrate:local": "wrangler d1 migrations apply fuel --local --env local",
     "db:migrate": "wrangler d1 migrations apply fuel --remote",
     "typecheck": "tsc --noEmit",

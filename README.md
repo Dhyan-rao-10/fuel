@@ -14,6 +14,7 @@ It works offline, and backs up to your own free Cloudflare account. There are no
 ```
 app/       the iPhone app (React + Vite PWA). All data lives on the phone in IndexedDB.
 worker/    Cloudflare Worker: serves the app, holds the AI keys, runs the AI fallback chain, backup (D1)
+laptop/    optional: lets Fuel use Claude Code on your own laptop while it's on
 scripts/   build-foods.mjs (food database), ai-bench/ (compare AI models on your meals)
 ```
 
@@ -75,7 +76,7 @@ npx wrangler d1 create fuel
 Open `worker/wrangler.jsonc` and make two changes:
 
 - Put the `database_id` that was just printed in the **first** `d1_databases` block, the one not under `env.local`.
-- Set `account_id` to your own account ID. `npx wrangler whoami` shows it.
+- Set `account_id` to your own account ID, here and in `worker/wrangler.laptop.jsonc`. `npx wrangler whoami` shows it.
 
 Then create the tables:
 
@@ -144,6 +145,24 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 7. The app remembers your corrections. Next time the AI names the same dish, it starts from the food you matched it to (marked "your pick last time"), and offers the grams you logged last time.
 
 **Is the AI working?** Open **Settings → Server, AI and backup** and tap **Test each AI now**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
+
+### Use your own Claude plan while your laptop is on (optional)
+
+`AI_CHAIN` starts with `laptop:opus`. While your laptop is on, photos, descriptions, labels and restaurant lookups are answered by Claude Code running there, on your own Claude plan. When the laptop is off or asleep, or the plan's limit is used up, the next provider answers instead.
+
+A small helper on the laptop opens one outgoing connection to your Worker and waits. No port is opened on the laptop. Claude gets no tools and no access to your files, only the prompt and the photo.
+
+You need Node.js 22 or newer and [Claude Code](https://code.claude.com), signed in with your plan. From the project folder, in PowerShell (no admin rights needed):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File laptop\install.ps1 -Url https://fuel.<your-subdomain>.workers.dev
+```
+
+It starts at every Windows sign-in, with no window. Run the same command again to update it, or with `-Remove` to remove it. Its log, which never includes what you ate, is in `%LOCALAPPDATA%\FuelLaptop\fuel-laptop.log`. On macOS or Linux, run `node laptop/fuel-laptop.mjs` with `FUEL_URL` and `FUEL_TOKEN` set.
+
+- **Cost:** nothing extra. Each request counts towards your Claude plan's normal limits.
+- **Model:** change `laptop:opus` to `laptop:sonnet` or `laptop:haiku` in `worker/wrangler.jsonc` for lighter use of your limits, or delete it to turn this off. Then deploy.
+- **Only for you:** a Claude plan is for its owner's own use. Don't connect it to a copy of Fuel that other people use; give that copy API keys.
 
 To find which model is most accurate **on your food**, run the benchmark:
 

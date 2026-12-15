@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { AllProvidersFailed, runChain, testProviders, usageReport } from './ai/chain'
+import { connectLaptop } from './ai/laptopClient'
 import { lookupDish, lookupRequestSchema } from './ai/lookup'
 import { LABEL_SYSTEM, MEAL_SYSTEM, mealUserText } from './ai/prompts'
 import { imageSchema, labelSchema, mealSchema } from './ai/schemas'
@@ -82,6 +83,13 @@ app.get('/api/ai/usage', async (c) => c.json({ providers: await usageReport(c.en
 app.post('/api/ai/test', async (c) => c.json({
   results: await testProviders(c.env, { system: MEAL_SYSTEM, text: mealUserText('1 boiled egg', false) }, mealSchema),
 }))
+
+// The helper on your laptop (laptop/fuel-laptop.mjs) connects here and waits for AI requests.
+app.get('/api/laptop/connect', async (c) => {
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') return c.json({ error: 'Expected a WebSocket' }, 426)
+  if (!c.env.LAPTOP) return c.json({ error: 'This server has no laptop connection set up.' }, 501)
+  return connectLaptop(c.env.LAPTOP, c.req.raw)
+})
 
 app.post('/api/sync/push', async (c) => {
   const b = await body(c, pushSchema)

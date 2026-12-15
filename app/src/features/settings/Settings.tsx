@@ -200,22 +200,23 @@ function ServerSettings() {
           {usage.map((u) => {
             const t = tests?.get(`${u.provider}:${u.model}`)
             const err = t ? t.error : u.lastError
+            const off = u.online === false
             return (
               <div key={`${u.provider}:${u.model}`} className="px-3 py-2">
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate">{u.provider}</div>
+                    <div className="truncate">{u.provider === 'laptop' ? 'Claude on your laptop' : u.provider}</div>
                     <div className="truncate text-xs text-muted">{u.model}</div>
                   </div>
                   {t ? (
-                    <span className={t.ok ? 'text-good' : 'text-bad'}>{t.ok ? `works · ${(t.ms / 1000).toFixed(1)} s` : 'failed'}</span>
+                    <span className={t.ok ? 'text-good' : off ? 'text-muted' : 'text-bad'}>{t.ok ? `works · ${(t.ms / 1000).toFixed(1)} s` : off ? 'laptop off' : 'failed'}</span>
                   ) : (
-                    <span className={u.configured ? (u.exhausted || u.busy ? 'text-warn' : 'text-good') : 'text-muted'}>
-                      {!u.configured ? 'no key' : u.exhausted ? 'limit hit today' : u.busy ? 'busy, retrying soon' : `${u.used} used today`}
+                    <span className={u.configured && !off ? (u.exhausted || u.busy ? 'text-warn' : 'text-good') : 'text-muted'}>
+                      {!u.configured ? 'no key' : off ? 'laptop off' : u.exhausted ? 'limit hit today' : u.busy ? 'busy, retrying soon' : `${u.used} used today`}
                     </span>
                   )}
                 </div>
-                {u.configured && err && !t?.ok && <p className="mt-1 line-clamp-2 text-xs break-all text-muted">{err}</p>}
+                {u.configured && !off && err && !t?.ok && <p className="mt-1 line-clamp-2 text-xs break-all text-muted">{err}</p>}
               </div>
             )
           })}

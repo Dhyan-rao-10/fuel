@@ -1,0 +1,20 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// The connection to Claude Code on your laptop (src/laptop.ts). Reached only through the main
+	// Worker's LAPTOP binding; it has no address of its own.
+	"name": "fuel-laptop",
+	// Use the same account ID as in wrangler.jsonc.
+	"account_id": "cf3b392d284132b004fd7b057c731c78",
+	"main": "src/laptop.ts",
+	"compatibility_date": "2026-11-01",
+	"workers_dev": false,
+	"preview_urls": false,
+	"durable_objects": { "bindings": [{ "name": "LAPTOP", "class_name": "Laptop" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Laptop"] }],
+	"env": {
+		"local": {
+			"name": "fuel-laptop",
+			"durable_objects": { "bindings": [{ "name": "LAPTOP", "class_name": "Laptop" }] }
+		}
+	}
+}
