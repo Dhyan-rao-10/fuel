@@ -50,5 +50,7 @@ $s.Arguments = "--headless `"$node`" `"$script`""
 $s.WorkingDirectory = $dir
 $s.Description = 'Lets Fuel use Claude Code on this laptop'
 $s.Save()
-Start-Process $link
+# Started by Windows itself, so it keeps running when the window that installed it closes.
+$run = Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = "`"$($s.TargetPath)`" $($s.Arguments)"; CurrentDirectory = $dir }
+if ($run.ReturnValue -ne 0) { Start-Process $link }
 Write-Output "Installed in $dir and running. It starts by itself when you sign in to Windows."
