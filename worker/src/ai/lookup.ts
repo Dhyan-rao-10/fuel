@@ -23,7 +23,7 @@ Return ONLY a JSON object, no prose:
 - note: one short sentence, e.g. which size was listed, or "".`
 
 const num = z.coerce.number().finite().nonnegative()
-const optNum = z.union([num, z.null()]).optional()
+const optNum = z.union([z.null(), num]).optional()
 
 export const lookupSchema = z.union([
   z.object({

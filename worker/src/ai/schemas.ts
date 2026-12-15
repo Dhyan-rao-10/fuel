@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 const num = z.coerce.number().finite().nonnegative()
-const optNum = z.union([num, z.null()]).optional()
+// null first: otherwise the number coercion turns "not listed" into 0.
+const optNum = z.union([z.null(), num]).optional()
 
 export const mealSchema = z.object({
   items: z.array(z.object({
