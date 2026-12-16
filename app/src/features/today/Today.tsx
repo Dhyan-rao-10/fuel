@@ -97,8 +97,8 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
         <button onClick={() => setAsking(mealNow())} className="flex w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left active:bg-surface-2">
           <span className="text-accent"><IconSpark /></span>
           <span className="min-w-0 flex-1">
-            <span className="block">Ask what to eat</span>
-            <span className="block truncate text-xs text-muted">“How can I get 350 more calories?”</span>
+            <span className="block">Ask AI</span>
+            <span className="block truncate text-xs text-muted">Get help with what to eat, based on your day</span>
           </span>
           <span className="text-muted"><IconChevron /></span>
         </button>
@@ -200,7 +200,7 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
           title={MEALS.find((x) => x.id === menu)!.label}
           onClose={() => setMenu(null)}
           actions={[
-            ...(isToday ? [{ label: 'Ask what to eat', onClick: () => setAsking(menu) }] : []),
+            ...(isToday ? [{ label: 'Ask AI', onClick: () => setAsking(menu) }] : []),
             { label: 'Scan a barcode', onClick: () => setAdding({ meal: menu, tab: 'scan' }) },
             { label: 'Snap a photo', onClick: () => setAdding({ meal: menu, tab: 'photo' }) },
             { label: `Copy from ${prettyDay(addDays(date, -1)).toLowerCase()}`, onClick: async () => {

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, Card, ErrorNote, Input, Segmented, Sheet, Spinner } from '../../components/ui'
 import { MEALS, type LogEntry, type Meal } from '../../db/db'
 import { aiSuggest, providerLabel, type AiItem, type Suggestions } from '../../lib/api'
 import { fmt } from '../../lib/nutrients'
-import { answerSummary, dayContext, starters, usualFoods } from '../../lib/suggest'
+import { answerSummary, dayContext, usualFoods } from '../../lib/suggest'
 import type { Targets } from '../../lib/tdee'
 import { toast } from '../../lib/toast'
 import { AiReview } from '../ai/AiReview'
@@ -26,14 +26,14 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
   const [asking, setAsking] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [picked, setPicked] = useState<{ items: AiItem[]; provider?: string } | null>(null)
-  const latest = useRef<HTMLDivElement>(null)
-
-  useEffect(() => { latest.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [turns.length, asking])
+  const top = useRef<HTMLDivElement>(null)
 
   const ask = async (q: string) => {
     const question = q.trim()
     if (!question || asking) return
     setAsking(question); setError(null); setText('')
+    ;(document.activeElement as HTMLElement | null)?.blur() // puts the keyboard away so the answer is visible
+    top.current?.scrollIntoView({ block: 'start' })
     try {
       const context = dayContext({ entries, targets, meal, usual: await usualFoods(date) })
       const answer = await aiSuggest(question, context, turns.slice(-3).map((t) => ({ question: t.question, answer: answerSummary(t.answer) })))
@@ -60,38 +60,35 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
   }
 
   return (
-    <Sheet
-      title="Ask what to eat"
-      onClose={onClose}
-      footer={
+    <Sheet title="Ask AI" onClose={onClose}>
+      <div ref={top} className="space-y-4 p-4">
+        <Segmented value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(text) }}>
           <Input
+            autoFocus={!turns.length}
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={500}
             enterKeyHint="send"
             aria-label="Your question"
-            placeholder={turns.length ? 'e.g. something without eggs' : 'e.g. 350 more calories for breakfast'}
+            placeholder={turns.length ? 'Ask a follow-up' : 'What are you looking for?'}
           />
           <Button type="submit" className="shrink-0" disabled={!text.trim() || !!asking}>Ask</Button>
         </form>
-      }
-    >
-      <div className="space-y-4 p-4">
-        <Segmented value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />
+        {error && <ErrorNote>{error}</ErrorNote>}
         {!turns.length && !asking && (
-          <>
-            <p className="text-sm text-muted">Ideas take into account what you've logged today, your targets and the foods you usually eat.</p>
-            <div className="grid grid-cols-2 gap-2">
-              {starters(meal).map((s) => (
-                <Button key={s.label} variant="secondary" onClick={() => ask(s.question)}>{s.label}</Button>
-              ))}
-            </div>
-          </>
+          <p className="text-sm text-muted">Ask anything about what to eat, in your own words. Ideas take into account what you've logged today, your targets and the foods you usually eat.</p>
+        )}
+        {asking && (
+          <div className="space-y-3">
+            <Question>{asking}</Question>
+            <p className="flex items-center gap-2 text-muted"><Spinner /> Looking at your day…</p>
+          </div>
         )}
 
+        {/* Newest first, right under the text box. */}
         {turns.map((t, i) => (
-          <div key={i} ref={!asking && i === turns.length - 1 ? latest : undefined} className="scroll-mt-4 space-y-3">
+          <div key={i} className="space-y-3">
             <Question>{t.question}</Question>
             {t.answer.reply && <p>{t.answer.reply}</p>}
             {t.answer.ideas.map((idea, j) => (
@@ -116,15 +113,7 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
             ))}
             {t.answer.provider && <p className="text-center text-xs text-muted">Suggested by {providerLabel(t.answer.provider)} · calories are estimates</p>}
           </div>
-        ))}
-
-        {asking && (
-          <div ref={latest} className="scroll-mt-4 space-y-3">
-            <Question>{asking}</Question>
-            <p className="flex items-center gap-2 text-muted"><Spinner /> Looking at your day…</p>
-          </div>
-        )}
-        {error && <ErrorNote>{error}</ErrorNote>}
+        )).reverse()}
       </div>
     </Sheet>
   )

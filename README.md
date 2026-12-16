@@ -146,7 +146,7 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 
 **Exact products.** Tap a logged item, then **Scan barcode** (or **Search**) to swap it for the product you actually had, with the same amount. The review screen has the same option for each item. The app then uses that product the next time the AI names the same thing.
 
-**Ask what to eat.** On the Today screen, ask something like "How can I get 350 more calories for breakfast?". The AI is given today's log, your targets and the foods you logged most in the last 30 days. Any idea can be checked and logged with one button.
+**Ask AI.** On the Today screen, tap **Ask AI** and ask something like "How can I get 350 more calories for breakfast?". The AI is given today's log, your targets and the foods you logged most in the last 30 days. Any idea can be checked and logged with one button.
 
 **Is the AI working?** Open **Settings → Server, AI and backup** and tap **Test each AI now**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
 

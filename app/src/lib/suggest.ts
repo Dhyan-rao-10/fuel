@@ -49,18 +49,6 @@ export function dayContext({ entries, targets, meal, usual, now = new Date() }: 
   return lines.join('\n').slice(0, 8000)
 }
 
-/** Questions offered as one-tap buttons. */
-export function starters(meal: Meal): { label: string; question: string }[] {
-  const m = mealLabel(meal)
-  const your = m === 'snacks' ? 'my snacks' : m
-  return [
-    { label: '350 more kcal', question: `How can I get 350 more calories for ${your}?` },
-    { label: 'More protein', question: `What can I add to ${your} for 25 g more protein?` },
-    { label: 'Quick, no cooking', question: `What can I have for ${your} that needs no cooking?` },
-    { label: 'Stay on target', question: `What should I have for ${your} to stay on track for today's targets?` },
-  ]
-}
-
 /** An earlier answer in a few words, so a follow-up like "without eggs" makes sense. */
 export const answerSummary = (s: Suggestions) =>
   [s.reply, ...s.ideas.map((i) => `${i.title}: ${i.items.map((x) => `${x.qty} ${x.unit} ${x.name}`).join(', ')}`)].join(' | ').slice(0, 1500)
