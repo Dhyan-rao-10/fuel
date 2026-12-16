@@ -1,20 +1,16 @@
-import { lazy, Suspense, useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { IconBarcode, IconBolt, IconCamera, IconSearch, IconText } from '../../components/icons'
 import { toast } from '../../lib/toast'
-import { Button, Field, Input, NumberInput, Segmented, Sheet, Spinner } from '../../components/ui'
+import { Button, Field, Input, NumberInput, Segmented, Sheet } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { MEALS, newId, type Food, type Meal, type SavedMeal } from '../../db/db'
 import { logFood, logSavedMeal } from '../../lib/actions'
-import type { AiLabel, AiMeal } from '../../lib/api'
-import { lookupBarcode } from '../../lib/openFoodFacts'
+import type { AiMeal } from '../../lib/api'
 import { AiReview } from '../ai/AiReview'
-import { DescribePanel, LabelPanel, PhotoPanel } from '../ai/AiPanels'
-import { CustomFoodEditor, type FoodDraft } from '../food/CustomFoodEditor'
+import { DescribePanel, PhotoPanel } from '../ai/AiPanels'
 import { FoodDetail } from '../food/FoodDetail'
+import { ScanFood } from '../scan/ScanFood'
 import { SearchPanel } from './SearchPanel'
-
-// The barcode decoder (zxing, ~1 MB of WebAssembly) loads only when you open the scanner.
-const Scanner = lazy(() => import('../scan/Scanner').then((m) => ({ default: m.Scanner })))
 
 type Tab = 'search' | 'scan' | 'photo' | 'describe' | 'quick'
 const TABS: { id: Tab; label: string; icon: () => React.ReactNode }[] = [
@@ -24,12 +20,6 @@ const TABS: { id: Tab; label: string; icon: () => React.ReactNode }[] = [
   { id: 'describe', label: 'Describe', icon: IconText },
   { id: 'quick', label: 'Quick', icon: IconBolt },
 ]
-
-type ScanState =
-  | { step: 'camera' }
-  | { step: 'looking'; code: string }
-  | { step: 'missing'; code: string; offline: boolean }
-  | { step: 'label'; code: string }
 
 export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClose }: {
   date: string
@@ -41,25 +31,9 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
   const loggingMeal = useRef(false)
   const [meal, setMeal] = useState<Meal>(initialMeal)
   const [detail, setDetail] = useState<Food | null>(null)
-  const [scan, setScan] = useState<ScanState>({ step: 'camera' })
-  const [draft, setDraft] = useState<FoodDraft | null>(null)
+  const [scans, setScans] = useState(0)
   const [aiResult, setAiResult] = useState<AiMeal | null>(null)
   const [added, setAdded] = useState(0)
-
-  const onCode = useCallback(async (code: string) => {
-    setScan({ step: 'looking', code })
-    const r = await lookupBarcode(code)
-    if (r.status === 'found') {
-      setDetail(r.food)
-      setScan({ step: 'camera' })
-    } else {
-      setScan({ step: 'missing', code, offline: r.status === 'offline' })
-    }
-  }, [])
-
-  const onLabel = (l: AiLabel, code?: string) => {
-    setDraft({ name: l.name, brand: l.brand, barcode: code, servingGrams: l.servingGrams, per100: l.per100, source: 'label' })
-  }
 
   const bump = (n: number, what: string) => {
     setAdded((a) => a + n)
@@ -78,16 +52,6 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
           setDetail(null)
           bump(1, detail.name)
         }}
-      />
-    )
-  }
-  if (draft) {
-    return (
-      <CustomFoodEditor
-        draft={draft}
-        title="Check the label"
-        onClose={() => setDraft(null)}
-        onSaved={(f) => { setDraft(null); setScan({ step: 'camera' }); setDetail(f) }}
       />
     )
   }
@@ -113,7 +77,7 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => { setTab(t.id); setScan({ step: 'camera' }) }}
+              onClick={() => { setTab(t.id); setScans(scans + 1) }}
               className={cx('flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px]', tab === t.id ? 'text-accent' : 'text-muted')}
             >
               <t.icon />
@@ -138,25 +102,7 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
         />
       )}
 
-      {tab === 'scan' && (
-        scan.step === 'camera' ? <Suspense fallback={<div className="flex justify-center py-16"><Spinner className="text-muted" /></div>}><Scanner onCode={(c) => void onCode(c)} /></Suspense>
-          : scan.step === 'looking' ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-muted"><Spinner /> Looking up {scan.code}…</div>
-          ) : scan.step === 'missing' ? (
-            <div className="space-y-3 p-4">
-              <p className="text-muted">
-                {scan.offline
-                  ? `You're offline, so ${scan.code} couldn't be looked up.`
-                  : `${scan.code} isn't in Open Food Facts yet. Save it once and it'll scan instantly next time.`}
-              </p>
-              {!scan.offline && <Button className="w-full" onClick={() => setScan({ step: 'label', code: scan.code })}>Read the label with AI</Button>}
-              <Button variant="secondary" className="w-full" onClick={() => setDraft({ barcode: scan.code })}>Type the label values</Button>
-              <Button variant="ghost" className="w-full" onClick={() => setScan({ step: 'camera' })}>Scan again</Button>
-            </div>
-          ) : (
-            <LabelPanel barcode={scan.code} onResult={(l) => onLabel(l, scan.code)} />
-          )
-      )}
+      {tab === 'scan' && <ScanFood key={scans} onFood={setDetail} />}
 
       {tab === 'photo' && <PhotoPanel onResult={setAiResult} />}
       {tab === 'describe' && <DescribePanel onResult={setAiResult} />}

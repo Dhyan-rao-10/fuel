@@ -15,6 +15,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The request never got an answer: offline, or the connection was cut while waiting. */
+export class ConnectionError extends ApiError {
+  constructor() {
+    super(navigator.onLine === false ? "You're offline. Try again when you're back online." : 'The connection dropped. Please try again.', 0)
+  }
+}
+
 export async function serverConfig(): Promise<ServerConfig | undefined> {
   const cfg = await getSetting<ServerConfig>(SETTING.server)
   return cfg?.token ? cfg : undefined
@@ -33,8 +40,9 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   let res: Response
   try {
     res = await fetch(`${cfg.baseUrl?.replace(/\/$/, '') ?? ''}${path}`, { ...init, headers, body })
-  } catch {
-    throw new ApiError('No connection. Try again when you are online.', 0)
+  } catch (e) {
+    if (e instanceof Error && e.name === 'TimeoutError') throw new ApiError('That took too long. Please try again.', 0)
+    throw new ConnectionError()
   }
   if (!res.ok) {
     let msg = `Server error (${res.status})`
@@ -44,10 +52,33 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     } catch { /* not JSON */ }
     throw new ApiError(msg, res.status)
   }
-  return (await res.json()) as T
+  try {
+    return (await res.json()) as T
+  } catch {
+    throw new ConnectionError() // cut off halfway through the answer
+  }
 }
 
 // ---------- AI ----------
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * An AI request takes seconds, and iPhones cut open requests when the screen locks, you switch apps
+ * or the signal changes. Asking again is safe (nothing is saved on the server), so do that quietly,
+ * once the app is back on screen and online.
+ */
+export async function aiRequest<T>(path: string, json: unknown, retries = 2): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api<T>(path, { method: 'POST', json, signal: AbortSignal.timeout(60_000) })
+    } catch (e) {
+      if (!(e instanceof ConnectionError) || attempt >= retries) throw e
+      await sleep(500 * (attempt + 1))
+      for (let i = 0; i < 20 && (navigator.onLine === false || globalThis.document?.hidden); i++) await sleep(500)
+    }
+  }
+}
 
 const num = z.coerce.number().finite().nonnegative()
 
@@ -121,19 +152,35 @@ export type DishLookup = z.infer<typeof dishLookupSchema>
 
 /** A restaurant or brand dish's listed nutrition, found on the web by the Worker. */
 export async function lookupDish(brand: string, dish: string): Promise<DishLookup> {
-  return dishLookupSchema.parse(await api('/api/ai/lookup', { method: 'POST', json: { brand, dish } }))
+  return dishLookupSchema.parse(await aiRequest('/api/ai/lookup', { brand, dish }))
 }
 
 export async function aiMealFromPhoto(image: AiImage, note?: string): Promise<AiMeal> {
-  return aiMealSchema.parse(await api('/api/ai/meal', { method: 'POST', json: { image, text: note } }))
+  return aiMealSchema.parse(await aiRequest('/api/ai/meal', { image, text: note }))
 }
 
 export async function aiMealFromText(text: string): Promise<AiMeal> {
-  return aiMealSchema.parse(await api('/api/ai/meal', { method: 'POST', json: { text } }))
+  return aiMealSchema.parse(await aiRequest('/api/ai/meal', { text }))
 }
 
 export async function aiReadLabel(image: AiImage): Promise<AiLabel> {
-  return aiLabelSchema.parse(await api('/api/ai/label', { method: 'POST', json: { image } }))
+  return aiLabelSchema.parse(await aiRequest('/api/ai/label', { image }))
+}
+
+export const suggestionsSchema = z.object({
+  reply: z.string(),
+  ideas: z.array(z.object({
+    title: z.string(),
+    why: z.string().nullish().transform((v) => v || undefined),
+    items: z.array(aiItemSchema),
+  })),
+  provider: z.string().optional(),
+})
+export type Suggestions = z.infer<typeof suggestionsSchema>
+
+/** Meal ideas for a question like "how can I get 350 more calories for breakfast?" */
+export async function aiSuggest(question: string, context: string, previous: { question: string; answer: string }[]): Promise<Suggestions> {
+  return suggestionsSchema.parse(await aiRequest('/api/ai/suggest', { question, context, previous }))
 }
 
 export interface AiUsageRow {

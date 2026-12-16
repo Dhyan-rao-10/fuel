@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { IconBarcode } from '../../components/icons'
 import { Button, Card, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { MEALS, newId, save, type CustomFood, type Food, type Meal } from '../../db/db'
@@ -10,6 +11,7 @@ import { labelledGrams } from '../../lib/portions'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
 import { listedFood } from '../../lib/restaurant'
 import { SearchPanel } from '../add/SearchPanel'
+import { ScanSheet } from '../scan/ScanFood'
 
 interface Row {
   ai: AiItem
@@ -44,8 +46,10 @@ function rowNutrients(r: Row): Nutrients {
  * database, whose numbers are usually more reliable than the model's. You can switch any item to
  * the AI's own estimate, change the match, fix the grams, or drop it.
  */
-export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
+export function AiReview({ result, date, meal: initialMeal, suggested, onDone, onClose }: {
   result: AiMeal
+  /** These are meal ideas you picked, not food the AI recognised. */
+  suggested?: boolean
   date: string
   meal: Meal
   onDone: (count: number) => void
@@ -54,6 +58,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [meal, setMeal] = useState<Meal>(initialMeal)
   const [picking, setPicking] = useState<number | null>(null)
+  const [scanning, setScanning] = useState<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -106,7 +111,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
       const food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
       // Keep restaurant dishes found online in your foods, so search finds them next time.
       if (food.source === 'web') await save<CustomFood>('foods', { ...food })
-      await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
+      await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: /^g(ra?ms?)?$/i.test(r.ai.unit) ? `${r.grams} g` : `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
     }
     // Only a match you turned down counts as preferring the AI; no match at all is not a preference.
     await remember(included.map((r) => ({
@@ -123,9 +128,18 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
     )
   }
 
+  if (scanning != null) {
+    return (
+      <ScanSheet
+        onClose={() => setScanning(null)}
+        onFood={(f) => { update(scanning, { match: f, use: 'db', remembered: false }); setScanning(null) }}
+      />
+    )
+  }
+
   return (
     <Sheet
-      title="Check what the AI found"
+      title={suggested ? 'Check before adding' : 'Check what the AI found'}
       onClose={onClose}
       footer={
         <Button className="w-full" disabled={!included.length || busy} onClick={() => logAll()}>
@@ -146,7 +160,7 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{r.ai.brand && <span className="text-muted">{r.ai.brand} · </span>}{r.ai.name}</div>
                   <div className="text-xs text-muted">
-                    AI: {r.ai.qty} {r.ai.unit} ≈ {fmt(r.ai.grams)} g · {fmt(r.ai.kcal)} kcal · {Math.round(r.ai.confidence * 100)}% sure
+                    AI: {r.ai.qty} {r.ai.unit} ≈ {fmt(r.ai.grams)} g · {fmt(r.ai.kcal)} kcal{!suggested && ` · ${Math.round(r.ai.confidence * 100)}% sure`}
                   </div>
                 </div>
                 <button className="text-sm text-accent" onClick={() => update(i, { include: !r.include })}>{r.include ? 'Remove' : 'Add back'}</button>
@@ -199,14 +213,17 @@ export function AiReview({ result, date, meal: initialMeal, onDone, onClose }: {
                 <QuickAdjust value={r.grams} onChange={(g) => update(i, { grams: g })} grams />
               </div>
               {r.lastGrams != null && r.lastGrams !== r.grams && (
-                <button className="mt-2 text-sm text-accent" onClick={() => update(i, { grams: r.lastGrams! })}>
+                <button className="mt-2 block text-sm text-accent" onClick={() => update(i, { grams: r.lastGrams! })}>
                   Use {r.lastGrams} g, like last time
                 </button>
               )}
+              <button className="mt-3 flex items-center gap-1.5 text-sm text-accent" onClick={() => setScanning(i)}>
+                <IconBarcode /> Scan the pack for exact values
+              </button>
             </Card>
           )
         })}
-        {result.provider && <p className="text-center text-xs text-muted">Recognised by {providerLabel(result.provider)}</p>}
+        {result.provider && <p className="text-center text-xs text-muted">{suggested ? 'Suggested' : 'Recognised'} by {providerLabel(result.provider)}</p>}
       </div>
     </Sheet>
   )

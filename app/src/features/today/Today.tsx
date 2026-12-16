@@ -1,17 +1,22 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { ActionSheet } from '../../components/ActionSheet'
-import { IconChevron, IconPlus } from '../../components/icons'
+import { IconChevron, IconPlus, IconSpark } from '../../components/icons'
 import { toast } from '../../lib/toast'
 import { Button, Card, MacroBar, NumberInput, Sheet, SourceTag } from '../../components/ui'
 import { cx } from '../../lib/cx'
-import { alive, db, MEALS, save, softDelete, type DayStatus, type LogEntry, type Meal } from '../../db/db'
+import { alive, db, MEALS, save, softDelete, type DayStatus, type Food, type LogEntry, type Meal } from '../../db/db'
 import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
-import { copyMeal, describeAmount, logWeight, saveMealTemplate, updateEntry } from '../../lib/actions'
+import { copyMeal, describeAmount, logWeight, saveMealTemplate, snapshot, updateEntry } from '../../lib/actions'
+import { remember } from '../../lib/aiMemory'
 import { addDays, dayKey, prettyDay, weighInStreak } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
+import { mealNow } from '../../lib/suggest'
 import { AddSheet } from '../add/AddSheet'
+import { SearchPanel } from '../add/SearchPanel'
 import { FoodDetail } from '../food/FoodDetail'
+import { ScanSheet } from '../scan/ScanFood'
+import { SuggestSheet } from '../suggest/SuggestSheet'
 import { NutrientsSheet } from './NutrientsSheet'
 
 export function Today({ banner }: { banner?: React.ReactNode }) {
@@ -20,6 +25,11 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
   const current = useTargets()
   const [adding, setAdding] = useState<{ meal: Meal; tab?: 'search' | 'scan' | 'photo' | 'describe' } | null>(null)
   const [editing, setEditing] = useState<LogEntry | null>(null)
+  /** Choosing another food for the entry being edited. */
+  const [swapping, setSwapping] = useState<'scan' | 'search' | null>(null)
+  /** The entry as it was before the swap. */
+  const [swappedFrom, setSwappedFrom] = useState<LogEntry | null>(null)
+  const [asking, setAsking] = useState<Meal | null>(null)
   const [menu, setMenu] = useState<Meal | null>(null)
   const [naming, setNaming] = useState<Meal | null>(null)
   const [showNutrients, setShowNutrients] = useState(false)
@@ -37,6 +47,15 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
   const eaten = totals.values.kcal
   const remaining = t ? t.kcal - eaten : 0
   const isToday = date === dayKey()
+
+  const closeEditor = () => { setEditing(null); setSwappedFrom(null); setSwapping(null) }
+  /** Same amount in grams, different food. Nothing is saved until you tap Save. */
+  const swapFood = (food: Food) => {
+    if (!editing) return
+    setSwappedFrom(swappedFrom ?? (entries ?? []).find((e) => e.id === editing.id) ?? editing)
+    setEditing({ ...editing, food: snapshot(food), aiEstimate: false, qty: editing.grams, portionLabel: 'g' })
+    setSwapping(null)
+  }
 
   const byMeal = (m: Meal) => (entries ?? []).filter((e) => e.meal === m)
 
@@ -74,6 +93,17 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
         </div>
       </Card>
 
+      {isToday && (
+        <button onClick={() => setAsking(mealNow())} className="flex w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left active:bg-surface-2">
+          <span className="text-accent"><IconSpark /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block">Ask what to eat</span>
+            <span className="block truncate text-xs text-muted">“How can I get 350 more calories?”</span>
+          </span>
+          <span className="text-muted"><IconChevron /></span>
+        </button>
+      )}
+
       <WeightRow date={date} kg={weight ?? undefined} isToday={isToday} />
 
       {MEALS.map((m) => {
@@ -99,7 +129,7 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
                         <div className="truncate">{e.food.name}</div>
                         <div className="flex items-center gap-1.5 text-xs text-muted">
                           {e.aiEstimate && <SourceTag source="ai" />}
-                          <span className="truncate">{describeAmount(e)}</span>
+                          <span className="truncate">{describeAmount(e)}{e.food.brand && ` · ${e.food.brand}`}</span>
                         </div>
                       </div>
                       <div className="tabular shrink-0 text-right">
@@ -139,21 +169,38 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
       {adding && <AddSheet date={date} meal={adding.meal} initialTab={adding.tab} onClose={() => setAdding(null)} />}
       {editing && (
         <FoodDetail
+          key={`${editing.id} ${editing.food.id}`}
           food={editing.food}
           initial={editing}
           meal={editing.meal}
           onMealChange={(meal) => setEditing({ ...editing, meal })}
           submitLabel="Save"
-          onClose={() => setEditing(null)}
-          onSubmit={async (a) => { await updateEntry(editing, { ...a, meal: editing.meal }); setEditing(null) }}
-          onDelete={async () => { await softDelete('entries', editing.id); setEditing(null) }}
+          note={swappedFrom ? `Replaces ${swappedFrom.food.name} (${describeAmount(swappedFrom)}, ${fmt(entryNutrients(swappedFrom).kcal)} kcal). Check the amount, then save.` : undefined}
+          onSwap={(how, grams) => { if (grams > 0) setEditing({ ...editing, grams, qty: grams, portionLabel: 'g' }); setSwapping(how) }}
+          onClose={closeEditor}
+          onSubmit={async (a) => {
+            await updateEntry(editing, { ...a, meal: editing.meal })
+            // Next time the AI names this dish, start from the product you picked.
+            if (swappedFrom?.food.source === 'ai') {
+              await remember([{ names: [swappedFrom.food.name], food: editing.food, useAi: false, grams: a.grams }]).catch(() => {})
+              toast(`Saved. I'll use this for “${swappedFrom.food.name}” next time.`)
+            }
+            closeEditor()
+          }}
+          onDelete={async () => { await softDelete('entries', editing.id); closeEditor() }}
         />
       )}
+      {editing && swapping === 'scan' && <ScanSheet onFood={swapFood} onClose={() => setSwapping(null)} />}
+      {editing && swapping === 'search' && (
+        <Sheet title="Choose the food" onClose={() => setSwapping(null)}><SearchPanel autoFocus onPick={swapFood} /></Sheet>
+      )}
+      {asking && <SuggestSheet date={date} meal={asking} entries={entries ?? []} targets={t} onClose={() => setAsking(null)} />}
       {menu && (
         <ActionSheet
           title={MEALS.find((x) => x.id === menu)!.label}
           onClose={() => setMenu(null)}
           actions={[
+            ...(isToday ? [{ label: 'Ask what to eat', onClick: () => setAsking(menu) }] : []),
             { label: 'Scan a barcode', onClick: () => setAdding({ meal: menu, tab: 'scan' }) },
             { label: 'Snap a photo', onClick: () => setAdding({ meal: menu, tab: 'photo' }) },
             { label: `Copy from ${prettyDay(addDays(date, -1)).toLowerCase()}`, onClick: async () => {

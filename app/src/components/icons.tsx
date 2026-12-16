@@ -31,6 +31,9 @@ export const IconText = () => (
 export const IconBolt = () => (
   <svg {...base}><path d="M13 3L5 14h6l-1 7 8-11h-6z" /></svg>
 )
+export const IconSpark = () => (
+  <svg {...base}><path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 16v4M17 18h4" /></svg>
+)
 export const IconStar = ({ filled }: { filled?: boolean }) => (
   <svg {...base} fill={filled ? 'currentColor' : 'none'}><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" /></svg>
 )

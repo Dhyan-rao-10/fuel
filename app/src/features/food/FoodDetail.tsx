@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { IconStar } from '../../components/icons'
+import { IconBarcode, IconSearch, IconStar } from '../../components/icons'
 import { Button, Card, MacroBar, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { alive, db, MEALS, type Food, type Meal } from '../../db/db'
@@ -11,7 +11,7 @@ import { mlUnit } from '../../lib/portions'
 const GRAM = { label: 'g', grams: 1 }
 
 /** Pick an amount of a food and see its nutrition. Used for logging, editing and recipe ingredients. */
-export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'Add', onSubmit, onDelete, onClose }: {
+export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'Add', onSubmit, onDelete, onClose, onSwap, note }: {
   food: Food
   initial?: Amount
   meal?: Meal
@@ -20,6 +20,9 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
   onSubmit: (a: Amount) => void | Promise<void>
   onDelete?: () => void
   onClose: () => void
+  /** Offers to change which food this is, keeping the amount. */
+  onSwap?: (how: 'scan' | 'search', grams: number) => void
+  note?: string
 }) {
   const portions = useMemo(() => {
     const list = food.portions.filter((p) => p.grams > 0)
@@ -78,6 +81,17 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
             <span>{fmt(food.per100.kcal)} kcal / 100 g</span>
           </div>
         </div>
+
+        {note && <p className="rounded-xl bg-accent-soft p-3 text-sm">{note}</p>}
+        {onSwap && (
+          <div>
+            <p className="mb-1.5 text-sm text-muted">Not exactly what you had?</p>
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={() => onSwap('scan', grams)}><IconBarcode /> Scan barcode</Button>
+              <Button variant="secondary" className="flex-1" onClick={() => onSwap('search', grams)}><IconSearch /> Search</Button>
+            </div>
+          </div>
+        )}
 
         {meal && onMealChange && (
           <Segmented value={meal} onChange={onMealChange} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />
