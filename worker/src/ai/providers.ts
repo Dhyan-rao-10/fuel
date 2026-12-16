@@ -7,6 +7,10 @@ export interface AiRequest {
   image?: { mime: string; data: string }
   /** Give up on a single provider after this many ms (default 30 s). */
   timeoutMs?: number
+  /** Multiplies how long each provider gets before the next one is asked too, for longer answers. */
+  patience?: number
+  /** Aborted when another provider answered first. */
+  signal?: AbortSignal
 }
 
 export type ProviderName = 'gemini' | 'groq' | 'openrouter' | 'workers-ai' | 'laptop' | 'mock'
@@ -51,20 +55,26 @@ export function isConfigured(spec: ProviderSpec, env: Env): boolean {
 
 const TIMEOUT_MS = 30_000
 
-async function post(url: string, headers: Record<string, string>, body: unknown, timeoutMs = TIMEOUT_MS): Promise<unknown> {
+async function post(url: string, headers: Record<string, string>, body: unknown, { timeoutMs = TIMEOUT_MS, signal }: AiRequest): Promise<unknown> {
   let res: Response
+  let text: string
+  const timeout = AbortSignal.timeout(timeoutMs)
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     })
+    text = await res.text()
   } catch (e) {
     throw new ProviderError(`network: ${e instanceof Error ? e.message : String(e)}`)
   }
-  const text = await res.text()
-  if (res.status === 429) throw new RateLimitError(text.slice(0, 300))
+  if (res.status === 429) {
+    // A short per-minute limit says when to come back; without that it's treated as the daily quota.
+    const wait = Number(res.headers.get('retry-after'))
+    throw new RateLimitError(text.slice(0, 300), wait > 0 ? Date.now() + wait * 1000 : undefined)
+  }
   if (!res.ok) throw new ProviderError(`HTTP ${res.status}: ${text.slice(0, 300)}`)
   try {
     return JSON.parse(text)
@@ -90,7 +100,7 @@ async function gemini(spec: ProviderSpec, req: AiRequest, key: string): Promise<
       // Naming foods and estimating portions doesn't need long reasoning.
       generationConfig: { responseMimeType: 'application/json', temperature: 0.2, thinkingConfig: thinking(spec.model) },
     },
-    req.timeoutMs,
+    req,
   )) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
   const out = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('')
   if (!out) throw new ProviderError('empty response')
@@ -112,7 +122,7 @@ async function openAiCompatible(base: string, spec: ProviderSpec, req: AiRequest
     ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
     // OpenRouter's free models are often reasoning models; keep their thinking short (others ignore this).
     ...(base.includes('openrouter') ? { reasoning: { effort: 'low' } } : {}),
-  }, req.timeoutMs)) as { choices?: { message?: { content?: string } }[] }
+  }, req)) as { choices?: { message?: { content?: string } }[] }
   const out = json.choices?.[0]?.message?.content
   if (!out) throw new ProviderError('empty response')
   return out
@@ -137,16 +147,17 @@ async function workersAi(spec: ProviderSpec, req: AiRequest, ai: Ai): Promise<st
 
 /** Claude Code on your own laptop, signed in with your own plan. */
 async function laptop(spec: ProviderSpec, req: AiRequest, ns: DurableObjectNamespace): Promise<string> {
-  const { timeoutMs = TIMEOUT_MS, ...rest } = req
-  const r = await askLaptop(ns, { ...rest, model: spec.model, timeoutMs })
+  const { system, text, image, timeoutMs = TIMEOUT_MS } = req
+  const r = await askLaptop(ns, { system, text, image, model: spec.model, timeoutMs })
   if (r.ok) return r.text
   if (r.kind === 'offline') throw new OfflineError(r.error)
   if (r.kind === 'limit') throw new RateLimitError(r.error, r.retryAt)
   throw new ProviderError(r.error)
 }
 
-/** Fake provider for tests: "ratelimit" 429s, "busy" is overloaded, "fail" errors, "garbage" returns non-JSON, "ok" returns a meal, "restaurant" a named restaurant dish, "dish"/"nodish" a web lookup. */
-function mock(spec: ProviderSpec): string {
+/** Fake provider for tests: "ratelimit" 429s, "busy" is overloaded, "fail" errors, "garbage" returns non-JSON, "ok" returns a meal, "restaurant" a named restaurant dish, "dish"/"nodish" a web lookup, "suggest" meal ideas, "slow" answers after 20 s. */
+async function mock(spec: ProviderSpec): Promise<string> {
+  if (spec.model === 'slow') await new Promise((r) => setTimeout(r, 20_000))
   if (spec.model === 'ratelimit') throw new RateLimitError('mock rate limit')
   if (spec.model === 'fail') throw new ProviderError('mock failure')
   if (spec.model === 'busy') throw new ProviderError('HTTP 503: mock overloaded')
@@ -157,6 +168,15 @@ function mock(spec: ProviderSpec): string {
   if (spec.model === 'nodish') return JSON.stringify({ found: false })
   if (spec.model === 'dishzero') {
     return JSON.stringify({ found: true, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular', servingGrams: 0, kcal: 792, protein: 36, carbs: 98, fat: 31, fiber: 0, source: 'FatSecret India', url: null, note: '' })
+  }
+  if (spec.model === 'suggest') {
+    return JSON.stringify({
+      reply: 'These fit the 350 kcal you asked for.',
+      ideas: [{ title: 'Peanut butter toast and milk', why: 'Ready in 5 minutes', items: [
+        { name: 'Whole wheat bread', search: 'whole wheat bread', qty: 2, unit: 'slices', grams: 60, kcal: 150, protein: 6, carbs: 27, fat: 2 },
+        { name: 'Peanut butter', search: 'peanut butter', qty: 2, unit: 'tbsp', grams: 32, kcal: 190, protein: 8, carbs: 7, fat: 16 },
+      ] }],
+    })
   }
   if (spec.model === 'restaurant') {
     return JSON.stringify({ items: [{ name: 'Mexican Paneer Rice Bowl (Regular)', brand: 'California Burrito', search: 'paneer rice bowl', qty: 1, unit: 'bowl', grams: 350, kcal: 450, protein: 20, carbs: 55, fat: 15, confidence: 0.9 }], notes: 'Mock restaurant meal' })

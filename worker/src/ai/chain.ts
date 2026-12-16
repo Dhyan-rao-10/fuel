@@ -15,7 +15,12 @@ interface UsageRow {
 }
 
 /** The whole chain gives up after this long, so a photo never leaves you waiting minutes. */
-const CHAIN_BUDGET_MS = 60_000
+const CHAIN_BUDGET_MS = 45_000
+/**
+ * How long a provider gets before the next one is started alongside it; the first valid answer wins.
+ * Claude on the laptop normally takes 3-9 s, the cloud models 1-3 s.
+ */
+const headStart = (spec: ProviderSpec) => (spec.provider === 'laptop' ? 15_000 : 5_000)
 /** Overloaded or timing out: skip it for this long, then try it again. */
 const COOLDOWN_MS = 15 * 60_000
 const isOverloaded = (msg: string) => /HTTP 50[234]|UNAVAILABLE|overloaded|timed? ?out|aborted|network:/i.test(msg)
@@ -55,38 +60,89 @@ export class AllProvidersFailed extends Error {
   }
 }
 
+/** Providers in AI_CHAIN order; ones that are resting or out of quota go last, for when nothing else works. */
+async function lineUp(env: Env): Promise<ProviderSpec[]> {
+  const usage = await usageToday(env)
+  const rank = (s: ProviderSpec) => {
+    const u = usage.get(`${s.provider}:${s.model}`)
+    return u?.exhausted ? 2 : (u?.cooldown_until ?? 0) > Date.now() ? 1 : 0
+  }
+  return parseChain(env.AI_CHAIN ?? '').filter((s) => isConfigured(s, env)).sort((x, y) => rank(x) - rank(y))
+}
+
+interface Attempt<T> {
+  spec: ProviderSpec
+  label: string
+  started: number
+  abort: AbortController
+  result: Promise<{ attempt: Attempt<T>; data: T } | { attempt: Attempt<T>; error: unknown }>
+}
+
 /**
- * Try each provider in AI_CHAIN order until one returns output that passes `schema`.
- * Rate-limited providers are marked exhausted for the day; overloaded or timed-out ones are skipped
- * for 15 minutes; other failures (bad JSON) just move on to the next provider.
+ * Ask the providers in order until one returns output that passes `schema`. A failure moves on at once.
+ * A slow provider isn't waited for: after its head start the next one is asked as well, and the first
+ * valid answer wins. One that was overtaken like that, or is overloaded, rests for 15 minutes;
+ * a rate-limited one rests for the day, or until the time it gives.
  */
 export async function runChain<T>(env: Env, req: AiRequest, schema: z.ZodType<T>): Promise<{ data: T; provider: string }> {
-  const usage = await usageToday(env)
-  const attempts: string[] = []
+  const queue = await lineUp(env)
+  const failures: string[] = []
+  const running = new Set<Attempt<T>>()
   const deadline = Date.now() + CHAIN_BUDGET_MS
-  for (const spec of parseChain(env.AI_CHAIN ?? '')) {
-    if (!isConfigured(spec, env)) continue
-    const u = usage.get(`${spec.provider}:${spec.model}`)
-    if (u?.exhausted || (u?.cooldown_until ?? 0) > Date.now()) continue
-    const label = `${spec.provider}:${spec.model}`
-    const left = deadline - Date.now()
-    if (left < 5_000) {
-      attempts.push(`${label}: skipped, out of time`)
-      break
-    }
-    try {
-      const raw = await callProvider(spec, { ...req, timeoutMs: Math.min(req.timeoutMs ?? 30_000, left) }, env)
+  const patience = req.patience ?? 1
+
+  const start = (spec: ProviderSpec, left: number): Attempt<T> => {
+    const attempt = { spec, label: `${spec.provider}:${spec.model}`, started: Date.now(), abort: new AbortController() } as Attempt<T>
+    attempt.result = (async () => {
+      const raw = await callProvider(spec, { ...req, timeoutMs: Math.min(req.timeoutMs ?? 30_000, left), signal: attempt.abort.signal }, env)
       const parsed = schema.safeParse(extractJson(raw))
       if (!parsed.success) throw new ProviderError(`unexpected JSON shape: ${parsed.error.issues[0]?.message ?? ''}`)
-      await record(env, spec, 'ok')
-      return { data: parsed.data, provider: label }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      attempts.push(`${label}: ${msg.slice(0, 160)}`)
-      await recordFailure(env, spec, e)
-    }
+      return { attempt, data: parsed.data }
+    })().catch((error: unknown) => ({ attempt, error }))
+    running.add(attempt)
+    return attempt
   }
-  throw new AllProvidersFailed(attempts)
+
+  let newest: Attempt<T> | undefined
+  while (queue.length || running.size) {
+    const left = deadline - Date.now()
+    const overtakeAt = newest ? newest.started + headStart(newest.spec) * patience : 0
+    if (queue.length && left >= 5_000 && (!running.size || Date.now() >= overtakeAt)) {
+      newest = start(queue.shift()!, left)
+      continue
+    }
+    if (left <= 0 || !running.size) {
+      failures.push(...[...running].map((a) => `${a.label}: out of time`), ...queue.map((s) => `${s.provider}:${s.model}: skipped, out of time`))
+      for (const a of running) a.abort.abort()
+      break
+    }
+
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const wakeAt = queue.length && left >= 5_000 ? Math.min(overtakeAt, deadline) : deadline
+    const wake = new Promise<undefined>((r) => { timer = setTimeout(() => r(undefined), Math.max(0, wakeAt - Date.now())) })
+    const done = await Promise.race([...[...running].map((a) => a.result), wake])
+    clearTimeout(timer)
+    if (!done) continue
+
+    const { attempt } = done
+    running.delete(attempt)
+    if ('data' in done) {
+      await record(env, attempt.spec, 'ok')
+      for (const a of running) {
+        a.abort.abort()
+        // The laptop is never rested for being slow: it's the one you want to answer.
+        const slow = Date.now() - a.started >= headStart(a.spec) * patience
+        if (slow && a.spec.provider !== 'laptop') await record(env, a.spec, 'error', `timed out: slower than ${attempt.label}`)
+      }
+      return { data: done.data, provider: attempt.label }
+    }
+    const msg = done.error instanceof Error ? done.error.message : String(done.error)
+    failures.push(`${attempt.label}: ${msg.slice(0, 160)}`)
+    await recordFailure(env, attempt.spec, done.error)
+    // Failed: the next one may start now, unless another is already on it.
+    if (attempt === newest) newest = [...running].at(-1)
+  }
+  throw new AllProvidersFailed(failures)
 }
 
 export async function usageReport(env: Env) {

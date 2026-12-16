@@ -3,8 +3,8 @@ import { z } from 'zod'
 import { AllProvidersFailed, runChain, testProviders, usageReport } from './ai/chain'
 import { connectLaptop } from './ai/laptopClient'
 import { lookupDish, lookupRequestSchema } from './ai/lookup'
-import { LABEL_SYSTEM, MEAL_SYSTEM, mealUserText } from './ai/prompts'
-import { imageSchema, labelSchema, mealSchema } from './ai/schemas'
+import { LABEL_SYSTEM, MEAL_SYSTEM, mealUserText, SUGGEST_SYSTEM, suggestUserText } from './ai/prompts'
+import { imageSchema, labelSchema, mealSchema, suggestRequestSchema, suggestSchema } from './ai/schemas'
 import type { Env } from './env'
 import { pull, push, pushSchema } from './sync'
 
@@ -60,6 +60,18 @@ app.post('/api/ai/label', async (c) => {
   try {
     const { data, provider } = await runChain(c.env, { system: LABEL_SYSTEM, text: 'Read this nutrition label.', image: b.image }, labelSchema)
     if ('error' in data) return c.json({ error: "Couldn't read a nutrition table in that photo. Try a closer, straighter shot." }, 422)
+    return c.json({ ...data, provider })
+  } catch (e) {
+    return aiError(e)
+  }
+})
+
+// "How can I get 350 more calories for breakfast?": ideas based on today's log and targets.
+app.post('/api/ai/suggest', async (c) => {
+  const b = await body(c, suggestRequestSchema)
+  if (b instanceof Response) return b
+  try {
+    const { data, provider } = await runChain(c.env, { system: SUGGEST_SYSTEM, text: suggestUserText(b), patience: 2 }, suggestSchema)
     return c.json({ ...data, provider })
   } catch (e) {
     return aiError(e)

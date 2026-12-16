@@ -33,11 +33,12 @@
 		"binding": "AI"
 	},
 	"vars": {
-		// Tried in order; providers without a key are skipped, and one that hits its daily limit is
-		// skipped until midnight UTC. Format: provider:model, comma-separated.
+		// Asked in order; a slow one is overtaken by the next. Providers without a key are skipped, and one
+		// that hits its daily limit goes last until midnight UTC. Format: provider:model, comma-separated.
+		// gemini-flash-latest is late on purpose: on the free plan it is overloaded or very slow most days.
 		// "laptop:opus" is Claude on your own laptop, used only while it's on (see README).
 		// Re-order after running the benchmark (scripts/ai-bench).
-		"AI_CHAIN": "laptop:opus,gemini:gemini-flash-latest,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,openrouter:openrouter/free,workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct"
+		"AI_CHAIN": "laptop:opus,groq:qwen/qwen3.8-27b,gemini:gemini-flash-lite-latest,gemini:gemini-flash-latest,openrouter:openrouter/free,workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct"
 	},
 	"observability": {
 		"enabled": true

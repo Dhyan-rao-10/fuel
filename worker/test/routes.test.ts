@@ -33,6 +33,15 @@ describe('routes', () => {
     expect(json.items).toHaveLength(2)
   })
 
+  it('suggests meals that can be logged', async () => {
+    const ask = (body: object) => app.request('/api/ai/suggest', { method: 'POST', headers: auth, body: JSON.stringify(body) }, { ...env(), AI_CHAIN: 'mock:suggest' })
+    const res = await ask({ question: '350 more calories for breakfast', context: 'Eaten: 388 kcal', previous: [{ question: 'a', answer: 'b' }] })
+    expect(res.status).toBe(200)
+    const json = (await res.json()) as { ideas: { items: { kcal: number }[] }[] }
+    expect(json.ideas[0].items.reduce((s, i) => s + i.kcal, 0)).toBe(340)
+    expect((await ask({ question: ' ', context: '' })).status).toBe(400)
+  })
+
   it('syncs through the API', async () => {
     const e = env()
     const changes = [{ t: 'weights', id: '2026-12-04', updatedAt: 5, data: { id: '2026-12-04', kg: 60.8, updatedAt: 5 } }]
