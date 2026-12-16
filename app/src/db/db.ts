@@ -195,6 +195,8 @@ export const SETTING = {
   tdee: 'tdee',
   /** Manual override of targets; null = adaptive. */
   manualTargets: 'manualTargets',
+  /** How Ask AI shows amounts: 'g' (default) or 'serving'. */
+  amountUnit: 'amountUnit',
   server: 'local.server',
   syncState: 'local.sync',
 } as const

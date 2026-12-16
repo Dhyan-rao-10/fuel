@@ -3,7 +3,7 @@
 import { alive, db, MEALS, type LogEntry, type Meal } from '../db/db'
 import { entryNutrients, totalsOf } from '../db/hooks'
 import { describeAmount } from './actions'
-import type { Suggestions } from './api'
+import type { AiItem, Suggestions } from './api'
 import { addDays } from './dates'
 import type { Targets } from './tdee'
 
@@ -47,6 +47,13 @@ export function dayContext({ entries, targets, meal, usual, now = new Date() }: 
   }
   if (usual.length) lines.push(`Foods I usually eat: ${usual.join('; ')}`)
   return lines.join('\n').slice(0, 8000)
+}
+
+export type AmountUnit = 'g' | 'serving'
+
+/** "120 g" or "3 pieces". Falls back to the serving when the AI gave no weight. */
+export function amountText({ qty, unit, grams }: Pick<AiItem, 'qty' | 'unit' | 'grams'>, show: AmountUnit): string {
+  return show === 'g' && grams > 0 ? `${Math.round(grams)} g` : `${Math.round(qty * 100) / 100} ${unit}`
 }
 
 /** An earlier answer in a few words, so a follow-up like "without eggs" makes sense. */

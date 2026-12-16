@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { Button, Card, ErrorNote, Input, Segmented, Sheet, Spinner } from '../../components/ui'
-import { MEALS, type LogEntry, type Meal } from '../../db/db'
+import { MEALS, setSetting, SETTING, type LogEntry, type Meal } from '../../db/db'
+import { useSetting } from '../../db/hooks'
 import { aiSuggest, providerLabel, type AiItem, type Suggestions } from '../../lib/api'
 import { fmt } from '../../lib/nutrients'
-import { answerSummary, dayContext, usualFoods } from '../../lib/suggest'
+import { amountText, answerSummary, dayContext, usualFoods, type AmountUnit } from '../../lib/suggest'
 import type { Targets } from '../../lib/tdee'
 import { toast } from '../../lib/toast'
 import { AiReview } from '../ai/AiReview'
@@ -26,6 +27,7 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
   const [asking, setAsking] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [picked, setPicked] = useState<{ items: AiItem[]; provider?: string } | null>(null)
+  const unit = useSetting<AmountUnit>(SETTING.amountUnit) ?? 'g'
   const top = useRef<HTMLDivElement>(null)
 
   const ask = async (q: string) => {
@@ -86,6 +88,18 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
           </div>
         )}
 
+        {turns.some((t) => t.answer.ideas.length > 0) && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-muted">Show amounts in</span>
+            <Segmented
+              className="w-48"
+              value={unit}
+              onChange={(u) => void setSetting(SETTING.amountUnit, u)}
+              options={[{ value: 'g', label: 'Grams' }, { value: 'serving', label: 'Servings' }]}
+            />
+          </div>
+        )}
+
         {/* Newest first, right under the text box. */}
         {turns.map((t, i) => (
           <div key={i} className="space-y-3">
@@ -101,7 +115,7 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
                 <ul className="mt-2 space-y-1 text-sm">
                   {idea.items.map((x, k) => (
                     <li key={k} className="flex gap-3">
-                      <span className="min-w-0 flex-1">{x.name} <span className="text-muted">· {x.qty} {x.unit}</span></span>
+                      <span className="min-w-0 flex-1">{x.name} <span className="text-muted">· {amountText(x, unit)}</span></span>
                       <span className="tabular text-muted">{fmt(x.kcal)}</span>
                     </li>
                   ))}
