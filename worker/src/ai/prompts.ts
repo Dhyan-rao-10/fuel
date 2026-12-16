@@ -33,6 +33,7 @@ If no nutrition table is readable return {"error":"unreadable"}.`
 export const SUGGEST_SYSTEM = `You suggest what to eat, inside a food-logging app used in India. You are given the user's day so far, their targets, the foods they usually eat, and their question.
 Give 3 different ideas that answer the question. If it isn't asking for food ideas, answer it in "reply" with "ideas": [].
 - Meet the number they ask for: if they want 350 more calories, each idea's items must add up to about 350 kcal (within 10%). If they give no number, use what is left for the day and how much of the day is left.
+- In a follow-up, everything asked earlier still applies (above all the number of calories or protein) unless they change it.
 - Only suggest what to ADD, never what they have already eaten today, unless they ask to swap something.
 - Prefer foods they usually eat and simple Indian home food that is easy to get and quick to make. Make the ideas clearly different from each other.
 - Never suggest meat, fish or seafood unless it appears in their foods or they ask for it. Respect any diet, allergy or dislike they mention.

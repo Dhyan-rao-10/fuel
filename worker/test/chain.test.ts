@@ -37,6 +37,18 @@ describe('AI fallback chain', () => {
     expect(report.find((p) => p.model === 'busy')!.lastError).toMatch(/503/)
   })
 
+  it('pauses a per-minute limit for the seconds it asks for, not for the day', async () => {
+    const limited = () => new Response('Rate limit reached', { status: 429, headers: { 'retry-after': '7' } })
+    vi.stubGlobal('fetch', vi.fn(async () => limited()))
+    try {
+      const e = { ...env('groq:q,mock:ok'), GROQ_API_KEY: 'k' } as Env
+      expect((await runChain(e, req, schema)).provider).toBe('mock:ok')
+      expect((await usageReport(e))[0]).toMatchObject({ exhausted: false, busy: true })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reports every attempt when all fail', async () => {
     const err = await runChain(env('mock:fail,mock:ratelimit'), req, schema).catch((e) => e)
     expect(err).toBeInstanceOf(AllProvidersFailed)
