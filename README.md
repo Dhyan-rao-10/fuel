@@ -137,12 +137,16 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 ## 5. How the AI works, and choosing the best free model
 
 1. A photo or description goes to your Worker.
-2. The Worker tries the models in `AI_CHAIN` (in `worker/wrangler.jsonc`) in order. If one has hit its daily limit, the Worker skips it until midnight UTC and tries the next.
+2. The Worker tries the models in `AI_CHAIN` (in `worker/wrangler.jsonc`) in order. If one fails, the next is tried at once. If one is slow, the next is asked as well after a few seconds and the first good answer wins. One that is overloaded or too slow is put last for 15 minutes, and one that has hit its daily limit is put last until midnight UTC. If the phone's connection drops while waiting, the app asks again by itself.
 3. The model names each food and its portion.
 4. The app looks each food up in its database and uses the database's nutrition when it is close to the AI's guess. When nothing matches, for example paneer butter masala, it keeps the AI's estimate and marks it **AI**.
 5. Every item appears on a review screen before anything is logged. The −25 g / +25 g / ½× / 2× buttons fix portions in one tap.
 6. **Restaurant food.** Say or type the restaurant with the dish, for example "Cali B Mexican paneer rice bowl, regular". The AI keeps that dish whole and names the restaurant. The Worker then searches the web (Tavily) for the restaurant's listed nutrition, and the app uses those numbers, marked **Restaurant**, with a link to where they came from. It never makes numbers up: if nothing is listed, you get the AI's estimate. Each dish is saved in your foods, so the next time it's found instantly and offline. Each lookup is also kept on the server for 30 days, so it uses only one search. Without a `TAVILY_API_KEY` the review screen says the lookup is off and uses the AI's estimate. The AI's own guess can be far off: in testing it guessed 450 kcal for a bowl listed at 792.
 7. The app remembers your corrections. Next time the AI names the same dish, it starts from the food you matched it to (marked "your pick last time"), and offers the grams you logged last time.
+
+**Exact products.** Tap a logged item, then **Scan barcode** (or **Search**) to swap it for the product you actually had, with the same amount. The review screen has the same option for each item. The app then uses that product the next time the AI names the same thing.
+
+**Ask what to eat.** On the Today screen, ask something like "How can I get 350 more calories for breakfast?". The AI is given today's log, your targets and the foods you logged most in the last 30 days. Any idea can be checked and logged with one button.
 
 **Is the AI working?** Open **Settings → Server, AI and backup** and tap **Test each AI now**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
 
@@ -158,7 +162,7 @@ You need Node.js 22 or newer and [Claude Code](https://code.claude.com), signed 
 powershell -ExecutionPolicy Bypass -File laptop\install.ps1 -Url https://fuel.<your-subdomain>.workers.dev
 ```
 
-It starts at every Windows sign-in, with no window. Run the same command again to update it, or with `-Remove` to remove it. Its log, which never includes what you ate, is in `%LOCALAPPDATA%\FuelLaptop\fuel-laptop.log`. On macOS or Linux, run `node laptop/fuel-laptop.mjs` with `FUEL_URL` and `FUEL_TOKEN` set.
+A scheduled task starts it within two minutes of signing in to Windows (and again if it stops), with no window. Run the same command again to update it, or with `-Remove` to remove it. Its log, which never includes what you ate, is in `%USERPROFILE%\.fuel-laptop\fuel-laptop.log`. On macOS or Linux, run `node laptop/fuel-laptop.mjs` with `FUEL_URL` and `FUEL_TOKEN` set.
 
 - **Cost:** nothing extra. Each request counts towards your Claude plan's normal limits.
 - **Model:** change `laptop:opus` to `laptop:sonnet` or `laptop:haiku` in `worker/wrangler.jsonc` for lighter use of your limits, or delete it to turn this off. Then deploy.
