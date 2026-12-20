@@ -12,9 +12,10 @@ Match the exact item and the size asked for (regular, large, small, half). If on
 Always give nutrition for the WHOLE item at that size (a whole medium pizza, a whole bowl), even if the request mentions slices or pieces; report the slice or piece count in "pieces".
 
 Return ONLY a JSON object, no prose:
-{"found":true,"name":string,"brand":string,"size":string|null,"servingGrams":number|null,"pieces":number|null,"kcal":number,"protein":number,"carbs":number,"fat":number,"fiber":number|null,"source":string,"url":string|null,"country":string|null,"note":string}
+{"found":true,"name":string,"brand":string,"size":string|null,"servingGrams":number|null,"pieces":number|null,"kcal":number,"protein":number|null,"carbs":number|null,"fat":number|null,"fiber":number|null,"source":string,"url":string|null,"country":string|null,"note":string}
 
 - Nutrition is for one serving of the size asked for, not per 100 g.
+- protein, carbs, fat, fiber: null when the result doesn't state them. Never write 0 for a value that is missing.
 - servingGrams: weight of that serving if listed, else null.
 - pieces: how many slices or pieces that serving has, for food eaten by the slice or piece (a medium pizza, momos, wings), else null.
 - source: who published the numbers, e.g. "California Burrito menu", "FatSecret India".
@@ -34,9 +35,9 @@ export const lookupSchema = z.union([
     servingGrams: optNum,
     pieces: optNum,
     kcal: num.refine((v) => v > 0),
-    protein: num,
-    carbs: num,
-    fat: num,
+    protein: optNum,
+    carbs: optNum,
+    fat: optNum,
     fiber: optNum,
     source: z.string().min(1),
     url: z.string().nullable().optional(),
@@ -82,7 +83,9 @@ const MOCK_RESULTS: SearchResult[] = [{
 /** Models often write 0 for a value the listing doesn't give; an unknown weight or fibre is not zero. */
 function tidy(l: Lookup): Lookup {
   if (!l.found) return l
-  return { ...l, servingGrams: l.servingGrams || null, pieces: l.pieces || null, fiber: l.fiber || null }
+  // Calories have to come from somewhere, so three zeros mean the listing only gave calories.
+  const noMacros = !l.protein && !l.carbs && !l.fat
+  return { ...l, ...(noMacros ? { protein: null, carbs: null, fat: null } : {}), servingGrams: l.servingGrams || null, pieces: l.pieces || null, fiber: l.fiber || null }
 }
 
 export type LookupResult = Lookup & { provider?: string; cached?: boolean; reason?: string }

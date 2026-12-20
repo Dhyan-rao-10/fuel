@@ -42,6 +42,12 @@ describe('dish lookup', () => {
     expect(json).toMatchObject({ found: true, servingGrams: null, fiber: null })
   })
 
+  it('treats all-zero protein, carbs and fat as not listed', async () => {
+    stubSearch([LISTING])
+    const { json } = await ask(env({ TAVILY_API_KEY: 'tvly-test', AI_CHAIN: 'mock:dishkcal' }))
+    expect(json).toMatchObject({ found: true, kcal: 601, servingGrams: 215, protein: null, carbs: null, fat: null })
+  })
+
   it('drops a cited link that was not in the search results', async () => {
     stubSearch(['https://example.com/other-page'])
     const { json } = await ask(env({ TAVILY_API_KEY: 'tvly-test' }))

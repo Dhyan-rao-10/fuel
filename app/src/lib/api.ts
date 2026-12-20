@@ -136,9 +136,10 @@ export const dishLookupSchema = z.union([
     /** Slices or pieces in that serving (a medium pizza: 6). */
     pieces: optNumber,
     kcal: num,
-    protein: num,
-    carbs: num,
-    fat: num,
+    /** Unset when the listing only gives calories. */
+    protein: optNumber,
+    carbs: optNumber,
+    fat: optNumber,
     fiber: optNumber,
     source: z.string(),
     url: z.string().nullish().transform((v) => v ?? undefined),

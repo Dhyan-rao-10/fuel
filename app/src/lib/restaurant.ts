@@ -1,16 +1,26 @@
 import type { Food } from '../db/db'
-import type { DishLookup } from './api'
+import type { AiItem, DishLookup } from './api'
+
+type Listing = Extract<DishLookup, { found: true }>
+type Estimate = Pick<AiItem, 'grams' | 'kcal' | 'protein' | 'carbs' | 'fat'>
+
+const MACROS = ['protein', 'carbs', 'fat'] as const
+
+/** Which of protein, carbs and fat the listing leaves out. */
+export const unlisted = (l: Listing) => MACROS.filter((k) => l[k] == null)
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 /**
  * A restaurant dish's listed nutrition as a food. Listings give one serving; when they don't say
  * what it weighs, the AI's portion estimate stands in, so the serving's nutrition stays exact.
+ * Protein, carbs or fat that aren't listed come from the AI's estimate, scaled to the listed calories.
  * Food eaten by the slice or piece also gets a per-piece portion.
  */
-export function listedFood(l: Extract<DishLookup, { found: true }>, fallbackGrams: number): Food {
-  const grams = l.servingGrams && l.servingGrams > 0 ? l.servingGrams : fallbackGrams > 0 ? fallbackGrams : 100
+export function listedFood(l: Listing, ai: Estimate): Food {
+  const grams = l.servingGrams && l.servingGrams > 0 ? l.servingGrams : ai.grams > 0 ? ai.grams : 100
   const f = 100 / grams
+  const macro = (k: (typeof MACROS)[number]) => l[k] ?? (ai.kcal > 0 ? (ai[k] * l.kcal) / ai.kcal : 0)
   const size = l.size && !l.name.toLowerCase().includes(l.size.toLowerCase()) ? ` (${l.size})` : ''
   const name = `${l.name}${size}`
   return {
@@ -19,7 +29,7 @@ export function listedFood(l: Extract<DishLookup, { found: true }>, fallbackGram
     brand: l.brand,
     source: 'web',
     per100: {
-      kcal: l.kcal * f, protein: l.protein * f, carbs: l.carbs * f, fat: l.fat * f,
+      kcal: l.kcal * f, protein: macro('protein') * f, carbs: macro('carbs') * f, fat: macro('fat') * f,
       ...(l.fiber != null ? { fiber: l.fiber * f } : {}),
     },
     portions: [

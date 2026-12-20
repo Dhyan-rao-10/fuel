@@ -166,6 +166,9 @@ async function mock(spec: ProviderSpec): Promise<string> {
     return JSON.stringify({ found: true, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular', servingGrams: 450, kcal: 792, protein: 36, carbs: 98, fat: 31, fiber: null, source: 'FatSecret India', url: 'https://www.fatsecret.co.in/calories-nutrition/california-burrito/mexican-paneer-rice-bowl/1-serving', note: '' })
   }
   if (spec.model === 'nodish') return JSON.stringify({ found: false })
+  if (spec.model === 'dishkcal') {
+    return JSON.stringify({ found: true, name: 'Cake Fudge', brand: 'Corner House', size: null, servingGrams: 215, kcal: 601, protein: 0, carbs: 0, fat: 0, fiber: null, source: 'Swiggy', url: null, country: 'India', note: '' })
+  }
   if (spec.model === 'dishzero') {
     return JSON.stringify({ found: true, name: 'Mexican Paneer Rice Bowl', brand: 'California Burrito', size: 'Regular', servingGrams: 0, kcal: 792, protein: 36, carbs: 98, fat: 31, fiber: 0, source: 'FatSecret India', url: null, note: '' })
   }

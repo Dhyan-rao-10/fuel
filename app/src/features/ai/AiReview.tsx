@@ -9,7 +9,7 @@ import { lookupDish, providerLabel, type AiItem, type AiMeal } from '../../lib/a
 import { bestMatch } from '../../lib/foodIndex'
 import { labelledGrams } from '../../lib/portions'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
-import { listedFood } from '../../lib/restaurant'
+import { listedFood, unlisted } from '../../lib/restaurant'
 import { SearchPanel } from '../add/SearchPanel'
 import { ScanSheet } from '../scan/ScanFood'
 
@@ -24,7 +24,7 @@ interface Row {
   /** The match came from your own earlier correction. */
   remembered?: boolean
   /** A restaurant dish you named: its listed nutrition, looked up online. */
-  web?: { status: 'loading' | 'found' | 'none'; source?: string; url?: string; note?: string; reason?: string; country?: string }
+  web?: { status: 'loading' | 'found' | 'none'; source?: string; url?: string; note?: string; reason?: string; country?: string; estimated?: string[] }
 }
 
 function aiFood(item: AiItem): Food {
@@ -88,9 +88,9 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
         lookupDish(row.ai.brand!, row.ai.name)
           .then((l) => {
             if (!l.found) return done({ web: { status: 'none', reason: l.reason } })
-            const food = listedFood(l, row.ai.grams)
+            const food = listedFood(l, row.ai)
             // "2 slices": a share of the listed serving; otherwise the whole serving.
-            done({ match: food, use: 'db', grams: labelledGrams(food, row.ai.qty, row.ai.unit) ?? food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note, country: l.country } })
+            done({ match: food, use: 'db', grams: labelledGrams(food, row.ai.qty, row.ai.unit) ?? food.portions[0].grams, web: { status: 'found', source: l.source, url: l.url, note: l.note, country: l.country, estimated: unlisted(l) } })
           })
           .catch(() => done({ web: { status: 'none', reason: "Couldn't reach the server to look it up." } }))
       })
@@ -193,6 +193,9 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
                 <p className="mt-1 text-xs text-muted">
                   Listed by {r.web.url ? <a href={r.web.url} target="_blank" rel="noreferrer" className="text-accent">{r.web.source}</a> : r.web.source}
                   {r.web.note && ` · ${r.web.note}`}
+                  {!!r.web.estimated?.length && (
+                    <span className="block text-carbs">The {new Intl.ListFormat('en').format(r.web.estimated)} shown here {r.web.estimated.length > 1 ? 'are AI estimates' : 'is an AI estimate'}.</span>
+                  )}
                   {r.web.country && !/india/i.test(r.web.country) && (
                     <span className="block text-carbs">This is the {r.web.country} menu; the Indian recipe may differ.</span>
                   )}
