@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { IconBarcode } from '../../components/icons'
+import { LeftAfter } from '../../components/LeftAfter'
 import { Button, Card, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { MEALS, newId, saveMany, type CustomFood, type Food, type LogEntry, type Meal } from '../../db/db'
@@ -173,9 +174,12 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
       title={suggested ? 'Check before adding' : 'Check what the AI found'}
       onClose={onClose}
       footer={
-        <Button className="w-full" disabled={!included.length || busy} onClick={() => logAll()}>
-          Log {included.length} item{included.length === 1 ? '' : 's'} · {fmt(total)} kcal · {fmt(protein)} g protein
-        </Button>
+        <div className="space-y-2">
+          {rows && included.length > 0 && <LeftAfter date={date} kcal={total} protein={protein} />}
+          <Button className="w-full" disabled={!included.length || busy} onClick={() => logAll()}>
+            Log {included.length} item{included.length === 1 ? '' : 's'} · {fmt(total)} kcal · {fmt(protein)} g protein
+          </Button>
+        </div>
       }
     >
       <div className="space-y-3 p-4">

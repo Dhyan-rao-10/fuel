@@ -52,6 +52,7 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
       <FoodDetail
         food={detail.food}
         initial={detail.last}
+        day={{ date }}
         meal={meal}
         onMealChange={setMeal}
         onClose={() => setDetail(null)}

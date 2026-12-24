@@ -6,7 +6,7 @@ import { alive, db, MEALS, type Food, type Meal, type SavedMeal } from '../../db
 import { describeAmount, type Amount } from '../../lib/actions'
 import { searchFoods, type SearchHit } from '../../lib/foodIndex'
 import { fmt, scale } from '../../lib/nutrients'
-import { foodHistory, foodKey, type LoggedFood } from '../../lib/recents'
+import { foodHistory, foodKey, type FoodHistory, type LoggedFood } from '../../lib/recents'
 
 export function FoodRow({ food, onClick, detail, grams }: { food: Food; onClick: () => void; detail?: string; grams?: number }) {
   const p = food.portions[0]
@@ -87,7 +87,13 @@ export function SearchPanel({ onPick, onLogMeal, onAgain, meal, autoFocus }: {
   }, [q])
 
   const favorites = useLiveQuery(async () => (await db.favorites.toArray()).filter(alive).map((f) => f.food), [])
-  const history = useLiveQuery(() => foodHistory(meal), [meal])
+  // Read once, not live: re-sorting after each + would put a different food under your next tap.
+  const [history, setHistory] = useState<FoodHistory | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void foodHistory(meal).then((h) => { if (!cancelled) setHistory(h) })
+    return () => { cancelled = true }
+  }, [meal])
   // An AI estimate or quick add is only useful to log again, not as a match or an ingredient.
   const pickable = (l: LoggedFood) => !!onAgain || (l.food.source !== 'ai' && l.food.source !== 'quick')
   const usual = history?.usual.filter(pickable) ?? []

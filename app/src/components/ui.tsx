@@ -147,12 +147,14 @@ export function MacroBar({ label, value, target, color, unit = 'g' }: { label: s
       {/* Label above the numbers: side by side, "Protein 53 / 120g" didn't fit a third of a phone screen. */}
       <div className="text-xs text-muted">{label}</div>
       <div className="tabular truncate text-sm">
-        <b className="font-semibold">{Math.round(value)}</b>
+        <b className="font-semibold" style={target == null ? { color } : undefined}>{Math.round(value)}</b>
         {target ? <span className="text-muted"> / {Math.round(target)}{unit}</span> : unit}
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
-      </div>
+      {target != null && (
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
+        </div>
+      )}
     </div>
   )
 }

@@ -196,6 +196,7 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
           key={`${editing.id} ${editing.food.id}`}
           food={editing.food}
           initial={editing}
+          day={{ date, replacing: editing.id }}
           meal={editing.meal}
           onMealChange={(meal) => setEditing({ ...editing, meal })}
           submitLabel="Save"

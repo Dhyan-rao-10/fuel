@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { IconBarcode, IconSearch, IconStar } from '../../components/icons'
+import { LeftAfter } from '../../components/LeftAfter'
 import { Button, Card, MacroBar, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { alive, db, MEALS, type Food, type Meal } from '../../db/db'
@@ -11,7 +12,7 @@ import { mlUnit } from '../../lib/portions'
 const GRAM = { label: 'g', grams: 1 }
 
 /** Pick an amount of a food and see its nutrition. Used for logging, editing and recipe ingredients. */
-export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'Add', onSubmit, onDelete, onClose, onSwap, note }: {
+export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'Add', onSubmit, onDelete, onClose, onSwap, note, day }: {
   food: Food
   initial?: Amount
   meal?: Meal
@@ -23,6 +24,8 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
   /** Offers to change which food this is, keeping the amount. */
   onSwap?: (how: 'scan' | 'search', grams: number) => void
   note?: string
+  /** The day it's logged to, and the entry being edited, to show what that leaves of the day's targets. */
+  day?: { date: string; replacing?: string }
 }) {
   const portions = useMemo(() => {
     const list = food.portions.filter((p) => p.grams > 0)
@@ -130,6 +133,8 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
             <MacroBar label="Fat" value={n.fat ?? 0} color="var(--fat)" />
           </div>
         </Card>
+
+        {day && <LeftAfter date={day.date} replacing={day.replacing} kcal={n.kcal ?? 0} protein={n.protein ?? 0} />}
 
         <button className="text-sm text-accent" onClick={() => setShowMicros((s) => !s)}>
           {showMicros ? 'Hide' : 'Show'} fibre, vitamins and minerals

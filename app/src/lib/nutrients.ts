@@ -81,6 +81,17 @@ export function sumNutrients(items: Nutrients[]): Totals {
   return { values, missing, count: items.length }
 }
 
+/** A typical day out of several days' totals. `missing` and `count` stay totals: how many of all the foods had no data. */
+export function averageDay(days: Totals[]): Totals {
+  const each = (pick: (t: Totals, k: NutrientKey) => number, f: number) =>
+    Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, days.reduce((s, t) => s + pick(t, k), 0) * f])) as Record<NutrientKey, number>
+  return {
+    values: each((t, k) => t.values[k], days.length ? 1 / days.length : 0),
+    missing: each((t, k) => t.missing[k], 1),
+    count: days.reduce((s, t) => s + t.count, 0),
+  }
+}
+
 export function fmt(n: number | undefined | null, digits = 0): string {
   if (n == null || Number.isNaN(n)) return '–'
   if (digits === 0) return Math.round(n).toLocaleString('en-IN')
