@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { IconBarcode } from '../../components/icons'
 import { Button, Card, NumberInput, QuickAdjust, Segmented, Sheet, SourceTag, Spinner } from '../../components/ui'
 import { cx } from '../../lib/cx'
-import { MEALS, newId, save, type CustomFood, type Food, type Meal } from '../../db/db'
-import { logFood } from '../../lib/actions'
+import { MEALS, newId, saveMany, type CustomFood, type Food, type LogEntry, type Meal } from '../../db/db'
+import { snapshot } from '../../lib/actions'
 import { loadMemory, recall, remember } from '../../lib/aiMemory'
 import { lookupDish, providerLabel, type AiItem, type AiMeal } from '../../lib/api'
 import { bestMatch } from '../../lib/foodIndex'
 import { labelledGrams } from '../../lib/portions'
 import { fmt, scale, type Nutrients } from '../../lib/nutrients'
 import { listedFood, unlisted } from '../../lib/restaurant'
+import { toast } from '../../lib/toast'
 import { SearchPanel } from '../add/SearchPanel'
 import { ScanSheet } from '../scan/ScanFood'
 
@@ -19,6 +20,8 @@ interface Row {
   use: 'db' | 'ai'
   grams: number
   include: boolean
+  /** You changed the grams yourself. */
+  edited?: boolean
   /** Grams you logged for this dish last time, offered as a one-tap fix when the AI's guess differs. */
   lastGrams?: number
   /** The match came from your own earlier correction. */
@@ -35,6 +38,13 @@ function aiFood(item: AiItem): Food {
     ...(item.fiber != null ? { fiber: item.fiber * f } : {}),
   }
   return { id: `ai:${newId()}`, name: item.name, source: 'ai', per100, portions: [{ label: `${item.qty} ${item.unit}`, grams: g }] }
+}
+
+const timestamp = () => Date.now()
+
+/** "2 rotis (80 g)", or just the grams once you've changed them: it's no longer the 2 rotis the AI saw. */
+function loggedLabel(r: Row): string {
+  return r.edited || /^g(ra?ms?)?$/i.test(r.ai.unit) ? `${r.grams} g` : `${r.ai.qty} ${r.ai.unit} (${r.grams} g)`
 }
 
 function rowNutrients(r: Row): Nutrients {
@@ -109,16 +119,30 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
   const logAll = async () => {
     if (busy) return
     setBusy(true)
-    for (const r of included) {
-      let food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
-      // A restaurant dish with the numbers you gave: saved in your foods, so search and the AI find it next time.
-      if (food.source === 'ai' && r.ai.given && r.ai.brand) {
-        food = { ...food, id: `custom:${newId()}`, source: 'custom', brand: r.ai.brand }
-        await save<CustomFood>('foods', { ...food })
-      }
-      // Keep restaurant dishes found online in your foods, so search finds them next time.
-      if (food.source === 'web') await save<CustomFood>('foods', { ...food })
-      await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: /^g(ra?ms?)?$/i.test(r.ai.unit) ? `${r.grams} g` : `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai' && !r.ai.given)
+    try {
+      const foods: CustomFood[] = []
+      const now = timestamp()
+      const entries = included.map((r, i): LogEntry => {
+        let food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
+        // A restaurant dish with the numbers you gave: saved in your foods, so search and the AI find it next time.
+        if (food.source === 'ai' && r.ai.given && r.ai.brand) {
+          food = { ...food, id: `custom:${newId()}`, source: 'custom', brand: r.ai.brand }
+          foods.push({ ...food, updatedAt: now })
+        }
+        // Keep restaurant dishes found online in your foods, so search finds them next time.
+        if (food.source === 'web') foods.push({ ...food, updatedAt: now })
+        return {
+          id: newId(), date, meal, food: snapshot(food), grams: r.grams, qty: 1,
+          portionLabel: loggedLabel(r),
+          aiEstimate: r.use === 'ai' && !r.ai.given, createdAt: now + i, updatedAt: now,
+        }
+      })
+      if (foods.length) await saveMany<CustomFood>('foods', foods)
+      await saveMany<LogEntry>('entries', entries) // all or nothing, so trying again can't log half a meal twice
+    } catch {
+      setBusy(false)
+      toast("Couldn't save that. Please try again.")
+      return
     }
     // Only a match you turned down counts as preferring the AI; no match at all is not a preference.
     await remember(included.map((r) => ({
@@ -214,17 +238,17 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
               )}
 
               <div className="mt-3 flex items-center gap-3">
-                <NumberInput className="h-9 w-20 text-center" value={r.grams} onChange={(g) => update(i, { grams: g ?? 0 })} />
+                <NumberInput className="h-9 w-20 text-center" value={r.grams} onChange={(g) => update(i, { grams: g ?? 0, edited: true })} />
                 <span className="text-sm text-muted">g</span>
                 <span className="tabular ml-auto text-sm">
                   <b>{fmt(n.kcal)}</b> kcal · P {fmt(n.protein)} · C {fmt(n.carbs)} · F {fmt(n.fat)}
                 </span>
               </div>
               <div className="mt-2">
-                <QuickAdjust value={r.grams} onChange={(g) => update(i, { grams: g })} grams />
+                <QuickAdjust value={r.grams} onChange={(g) => update(i, { grams: g, edited: true })} grams />
               </div>
               {r.lastGrams != null && r.lastGrams !== r.grams && (
-                <button className="mt-2 block text-sm text-accent" onClick={() => update(i, { grams: r.lastGrams! })}>
+                <button className="mt-2 block text-sm text-accent" onClick={() => update(i, { grams: r.lastGrams!, edited: true })}>
                   Use {r.lastGrams} g, like last time
                 </button>
               )}

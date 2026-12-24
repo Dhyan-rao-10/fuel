@@ -6,8 +6,10 @@ import { cx } from '../../lib/cx'
 import { MEALS, newId, softDelete, type Food, type Meal, type SavedMeal } from '../../db/db'
 import { describeAmount, logFood, logSavedMeal, type Amount } from '../../lib/actions'
 import type { AiMeal } from '../../lib/api'
+import { loadDraft, saveDraft } from '../../lib/draft'
 import { AiReview } from '../ai/AiReview'
 import { DescribePanel, PhotoPanel } from '../ai/AiPanels'
+import { usePhoto } from '../ai/usePhoto'
 import { FoodDetail } from '../food/FoodDetail'
 import { ScanFood } from '../scan/ScanFood'
 import { SearchPanel } from './SearchPanel'
@@ -34,6 +36,9 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
   const [scans, setScans] = useState(0)
   const [aiResult, setAiResult] = useState<AiMeal | null>(null)
   const [added, setAdded] = useState(0)
+  const photo = usePhoto()
+  const [description, setDescription] = useState(() => loadDraft())
+  const describe = (text: string) => { setDescription(text); saveDraft(text) }
 
   const onScanned = useCallback((food: Food) => setDetail({ food }), [])
 
@@ -65,7 +70,7 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
         date={date}
         meal={meal}
         onClose={() => setAiResult(null)}
-        onDone={(n) => { setAiResult(null); bump(n, `${n} item${n === 1 ? '' : 's'}`) }}
+        onDone={(n) => { setAiResult(null); if (tab === 'photo') photo.reset(); else describe(''); bump(n, `${n} item${n === 1 ? '' : 's'}`) }}
       />
     )
   }
@@ -115,8 +120,8 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
 
       {tab === 'scan' && <ScanFood key={scans} onFood={onScanned} />}
 
-      {tab === 'photo' && <PhotoPanel onResult={setAiResult} />}
-      {tab === 'describe' && <DescribePanel onResult={setAiResult} />}
+      {tab === 'photo' && <PhotoPanel photo={photo} onResult={setAiResult} />}
+      {tab === 'describe' && <DescribePanel text={description} onText={describe} onResult={setAiResult} />}
       {tab === 'quick' && <QuickAdd onAdd={async (food) => { await logFood(date, meal, food, { grams: 100, qty: 1, portionLabel: 'quick add' }); bump(1, food.name) }} />}
     </Sheet>
   )

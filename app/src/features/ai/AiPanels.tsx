@@ -1,18 +1,8 @@
 import { useRef, useState } from 'react'
 import { IconCamera } from '../../components/icons'
 import { Button, ErrorNote, Input, Spinner } from '../../components/ui'
-import { aiMealFromPhoto, aiMealFromText, aiReadLabel, prepareImage, type AiImage, type AiLabel, type AiMeal } from '../../lib/api'
-
-function usePhoto() {
-  const [image, setImage] = useState<AiImage | null>(null)
-  const [preview, setPreview] = useState<string | null>(null)
-  const pick = async (file: File | undefined) => {
-    if (!file) return
-    setPreview(URL.createObjectURL(file))
-    setImage(await prepareImage(file))
-  }
-  return { image, preview, pick, reset: () => { setImage(null); setPreview(null) } }
-}
+import { aiMealFromPhoto, aiMealFromText, aiReadLabel, prepareImage, type AiLabel, type AiMeal } from '../../lib/api'
+import type { usePhoto } from './usePhoto'
 
 function PhotoButtons({ onFile, label }: { onFile: (f: File | undefined) => void; label: string }) {
   const camera = useRef<HTMLInputElement>(null)
@@ -27,9 +17,7 @@ function PhotoButtons({ onFile, label }: { onFile: (f: File | undefined) => void
   )
 }
 
-export function PhotoPanel({ onResult }: { onResult: (r: AiMeal) => void }) {
-  const photo = usePhoto()
-  const [note, setNote] = useState('')
+export function PhotoPanel({ photo, onResult }: { photo: ReturnType<typeof usePhoto>; onResult: (r: AiMeal) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -37,7 +25,7 @@ export function PhotoPanel({ onResult }: { onResult: (r: AiMeal) => void }) {
     if (!photo.image) return
     setBusy(true); setError(null)
     try {
-      onResult(await aiMealFromPhoto(photo.image, note.trim() || undefined))
+      onResult(await aiMealFromPhoto(photo.image, photo.note.trim() || undefined))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -50,7 +38,7 @@ export function PhotoPanel({ onResult }: { onResult: (r: AiMeal) => void }) {
       {photo.preview ? (
         <>
           <img src={photo.preview} alt="Your meal" className="max-h-80 w-full rounded-2xl object-cover" />
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional: weights you know, e.g. 260 g rice, 90 g paneer" />
+          <Input value={photo.note} onChange={(e) => photo.setNote(e.target.value)} placeholder="Optional: weights you know, e.g. 260 g rice, 90 g paneer" />
           {error && <ErrorNote>{error}</ErrorNote>}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={photo.reset} disabled={busy}>Retake</Button>
@@ -64,6 +52,7 @@ export function PhotoPanel({ onResult }: { onResult: (r: AiMeal) => void }) {
           <p className="text-sm text-muted">
             Take a photo from above with the whole plate in view. Hints like "1 katori dal" or "fried in oil" make estimates much better.
           </p>
+          {photo.error && <ErrorNote>{photo.error}</ErrorNote>}
           <PhotoButtons onFile={(f) => void photo.pick(f)} label="Take a photo" />
         </>
       )}
@@ -71,8 +60,7 @@ export function PhotoPanel({ onResult }: { onResult: (r: AiMeal) => void }) {
   )
 }
 
-export function DescribePanel({ onResult }: { onResult: (r: AiMeal) => void }) {
-  const [text, setText] = useState('')
+export function DescribePanel({ text, onText, onResult }: { text: string; onText: (t: string) => void; onResult: (r: AiMeal) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const analyze = async () => {
@@ -93,8 +81,10 @@ export function DescribePanel({ onResult }: { onResult: (r: AiMeal) => void }) {
       </p>
       <textarea
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => onText(e.target.value)}
         rows={5}
+        maxLength={2000}
+        aria-label="What you ate"
         className="w-full rounded-xl border border-line bg-bg p-3 outline-none focus:border-accent"
         placeholder="2 rotis, 1 katori toor dal, paneer bhurji with 100 g paneer, a glass of buttermilk"
       />
