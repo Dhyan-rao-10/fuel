@@ -97,6 +97,8 @@ export const aiItemSchema = z.object({
   fat: num.optional().default(0),
   fiber: num.optional(),
   confidence: z.coerce.number().min(0).max(1).optional().default(0.5),
+  /** You stated this item's calories yourself, e.g. from the restaurant's website: they win over any lookup. */
+  given: z.unknown().optional().transform((v) => v === true || v === 'true'),
 })
 export type AiItem = z.infer<typeof aiItemSchema>
 

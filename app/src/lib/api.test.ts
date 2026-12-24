@@ -33,3 +33,11 @@ describe('AI requests', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('AI items', () => {
+  it('knows when you gave the numbers yourself', async () => {
+    const { aiItemSchema } = await import('./api')
+    const item = { name: 'Pro Bowl', grams: 400, kcal: 847 }
+    expect([true, 'true', false, undefined].map((given) => aiItemSchema.parse({ ...item, given }).given)).toEqual([true, true, false, false])
+  })
+})

@@ -18,6 +18,8 @@ const itemSchema = z.object({
   fat: num.optional(),
   fiber: optNum,
   confidence: z.coerce.number().min(0).max(1).optional(),
+  /** The user stated this item's calories themselves. */
+  given: z.unknown().optional().transform((v) => v === true || v === 'true'),
 })
 
 export const mealSchema = z.object({

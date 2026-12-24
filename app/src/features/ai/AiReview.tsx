@@ -64,6 +64,8 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
     let cancelled = false
     void loadMemory().catch(() => ({})).then((mem) => Promise.all(result.items.map(async (ai): Promise<Row> => {
       const grams = Math.round(ai.grams)
+      // You gave the numbers yourself: nothing replaces them.
+      if (ai.given) return { ai, use: 'ai', grams, include: true }
       const learned = recall(mem, ai.name, ai.search)
       const lastGrams = learned && Math.abs(learned.grams - grams) > Math.max(10, grams * 0.1) ? learned.grams : undefined
       // You corrected this dish before: start from what you chose then.
@@ -108,10 +110,15 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
     if (busy) return
     setBusy(true)
     for (const r of included) {
-      const food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
+      let food = r.use === 'db' && r.match ? r.match : aiFood(r.ai)
+      // A restaurant dish with the numbers you gave: saved in your foods, so search and the AI find it next time.
+      if (food.source === 'ai' && r.ai.given && r.ai.brand) {
+        food = { ...food, id: `custom:${newId()}`, source: 'custom', brand: r.ai.brand }
+        await save<CustomFood>('foods', { ...food })
+      }
       // Keep restaurant dishes found online in your foods, so search finds them next time.
       if (food.source === 'web') await save<CustomFood>('foods', { ...food })
-      await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: /^g(ra?ms?)?$/i.test(r.ai.unit) ? `${r.grams} g` : `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai')
+      await logFood(date, meal, food, { grams: r.grams, qty: 1, portionLabel: /^g(ra?ms?)?$/i.test(r.ai.unit) ? `${r.grams} g` : `${r.ai.qty} ${r.ai.unit} (${r.grams} g)` }, r.use === 'ai' && !r.ai.given)
     }
     // Only a match you turned down counts as preferring the AI; no match at all is not a preference.
     await remember(included.map((r) => ({
@@ -172,7 +179,7 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
                   className="flex-1"
                   value={r.use}
                   onChange={(use) => (use === 'db' && !r.match ? setPicking(i) : update(i, { use }))}
-                  options={[{ value: 'db', label: r.match?.source === 'web' ? 'Restaurant' : 'Database' }, { value: 'ai', label: 'AI estimate' }]}
+                  options={[{ value: 'db', label: r.match?.source === 'web' ? 'Restaurant' : 'Database' }, { value: 'ai', label: r.ai.given ? 'Your numbers' : 'AI estimate' }]}
                 />
               </div>
               {r.use === 'db' && r.match && (
@@ -186,6 +193,7 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
                 </button>
               )}
 
+              {r.ai.given && r.use === 'ai' && <p className="mt-2 text-xs text-muted">Using the numbers you gave.</p>}
               {r.web?.status === 'loading' && (
                 <p className="mt-2 flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" /> Looking up {r.ai.brand}'s listed nutrition…</p>
               )}
