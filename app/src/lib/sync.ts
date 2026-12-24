@@ -2,7 +2,7 @@ import type { EntityTable } from 'dexie'
 import { db, getSetting, LOCAL_SETTING_PREFIX, onLocalWrite, setSetting, SETTING, SYNCED_TABLES, type Synced, type SyncedTable } from '../db/db'
 import { api, serverConfig } from './api'
 
-interface SyncState {
+export interface SyncState {
   /** Local updatedAt high-water mark already pushed. */
   pushedUpTo: number
   /** Server cursor (server-side write time) already pulled. */
@@ -87,10 +87,19 @@ let timer: ReturnType<typeof setTimeout> | undefined
 export function startAutoSync() {
   const schedule = (ms: number) => {
     clearTimeout(timer)
-    timer = setTimeout(() => void syncNow(), ms)
+    timer = setTimeout(() => void flush(), ms)
+  }
+  const flush = async () => {
+    clearTimeout(timer)
+    timer = undefined
+    await running // a sync that is already going may have started before the latest change
+    await syncNow()
   }
   const off = onLocalWrite(() => schedule(4000))
-  const onVisible = () => document.visibilityState === 'visible' && schedule(500)
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') schedule(500)
+    else if (timer) void flush() // leaving the app: back up what you just logged now, not next time
+  }
   const onOnline = () => schedule(500)
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('online', onOnline)
@@ -125,5 +134,9 @@ export async function importAll(file: Blob): Promise<number> {
       }
     }
   }
+  // Restored rows keep their old dates, which a normal backup would skip as already sent.
+  await running
+  await setSetting(SETTING.syncState, { ...(await getSyncState()), pushedUpTo: 0 })
+  void syncNow()
   return n
 }

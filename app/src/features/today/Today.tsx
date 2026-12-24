@@ -5,9 +5,9 @@ import { IconChevron, IconPlus, IconSpark } from '../../components/icons'
 import { toast } from '../../lib/toast'
 import { Button, Card, MacroBar, NumberInput, Sheet, SourceTag } from '../../components/ui'
 import { cx } from '../../lib/cx'
-import { alive, db, MEALS, save, softDelete, type DayStatus, type Food, type LogEntry, type Meal } from '../../db/db'
+import { alive, db, MEALS, save, type DayStatus, type Food, type LogEntry, type Meal } from '../../db/db'
 import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
-import { copyMeal, describeAmount, logWeight, saveMealTemplate, snapshot, updateEntry } from '../../lib/actions'
+import { copyMeal, deleteWithUndo, describeAmount, logWeight, saveMealTemplate, snapshot, updateEntry } from '../../lib/actions'
 import { remember } from '../../lib/aiMemory'
 import { addDays, prettyDay, weighInStreak } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
@@ -17,6 +17,7 @@ import { SearchPanel } from '../add/SearchPanel'
 import { FoodDetail } from '../food/FoodDetail'
 import { ScanSheet } from '../scan/ScanFood'
 import { SuggestSheet } from '../suggest/SuggestSheet'
+import { BackupNotice } from './BackupNotice'
 import { NutrientsSheet } from './NutrientsSheet'
 
 export function Today({ banner, today }: { banner?: React.ReactNode; today: string }) {
@@ -89,6 +90,7 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
       </header>
 
       {banner}
+      {isToday && <BackupNotice />}
 
       <Card>
         <div className="flex items-end justify-between">
@@ -208,7 +210,7 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
             }
             closeEditor()
           }}
-          onDelete={async () => { await softDelete('entries', editing.id); closeEditor() }}
+          onDelete={async () => { await deleteWithUndo('entries', editing.id, editing.food.name); closeEditor() }}
         />
       )}
       {editing && swapping === 'scan' && <ScanSheet onFood={swapFood} onClose={() => setSwapping(null)} />}

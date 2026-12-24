@@ -1,10 +1,11 @@
 import {
-  alive, db, getSetting, newId, save, saveMany, setSetting, SETTING,
-  type Checkin, type Favorite, type Food, type LogEntry, type Meal, type SavedMeal, type WeightEntry,
+  alive, db, getSetting, newId, restoreDeleted, save, saveMany, setSetting, SETTING, softDelete,
+  type Checkin, type Favorite, type Food, type LogEntry, type Meal, type SavedMeal, type SyncedTable, type WeightEntry,
 } from '../db/db'
 import { loggedIntake, type StoredProfile } from '../db/hooks'
 import { addDays, dayKey, daysBetween } from './dates'
 import { computeTargets, initialTdee, weeklyCheckin, type CheckinResult } from './tdee'
+import { toast } from './toast'
 import { computeTrend } from './trend'
 
 export interface Amount {
@@ -40,6 +41,12 @@ export async function logFood(date: string, meal: Meal, food: Food, amount: Amou
 
 export async function updateEntry(entry: LogEntry, patch: Partial<LogEntry>) {
   return save<LogEntry>('entries', { ...entry, ...patch })
+}
+
+/** Deletes something and offers to bring it back, so one stray tap can't lose it. */
+export async function deleteWithUndo(table: SyncedTable, id: string, name: string) {
+  await softDelete(table, id)
+  toast(`Deleted ${name}`, { label: 'Undo', run: () => void restoreDeleted(table, [id]) })
 }
 
 export async function copyMeal(fromDate: string, fromMeal: Meal, toDate: string, toMeal: Meal = fromMeal) {

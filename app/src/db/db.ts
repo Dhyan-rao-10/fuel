@@ -185,6 +185,15 @@ export async function softDelete(table: SyncedTable, id: string) {
   }
 }
 
+/** Brings back rows deleted with softDelete (they keep their data until then). */
+export async function restoreDeleted(table: SyncedTable, ids: string[]) {
+  const t = db[table] as unknown as EntityTable<Synced, 'id'>
+  const rows = (await t.bulkGet(ids)).filter((r): r is Synced => !!r?.deleted)
+  const now = Date.now()
+  await t.bulkPut(rows.map((r) => ({ ...r, deleted: undefined, updatedAt: now })))
+  notify()
+}
+
 export const alive = <T extends Synced>(r: T | undefined): r is T => !!r && !r.deleted
 
 // ---------- settings ----------

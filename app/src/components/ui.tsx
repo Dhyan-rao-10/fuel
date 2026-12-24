@@ -15,7 +15,7 @@ export function Sheet({ title, onClose, children, right, footer }: {
     return () => { document.body.style.overflow = prev }
   }, [])
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-bg">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex flex-col bg-bg">
       <header className="safe-top border-b border-line">
         <div className="flex h-12 items-center gap-2 px-2">
           <button onClick={onClose} className="h-10 min-w-16 rounded-lg px-2 text-left text-accent">Close</button>

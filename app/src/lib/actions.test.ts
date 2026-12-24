@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
-import { describeAmount } from './actions'
+import { alive, db, restoreDeleted, type Food } from '../db/db'
+import { deleteWithUndo, describeAmount, logFood } from './actions'
+import { currentToast } from './toast'
 
 describe('describeAmount', () => {
   it('reads naturally', () => {
@@ -10,5 +12,22 @@ describe('describeAmount', () => {
     expect(describeAmount({ qty: 2, portionLabel: 'Whole pack (500 g)', grams: 1000 })).toBe('2 × Whole pack (500 g)')
     expect(describeAmount({ qty: 150, portionLabel: 'g', grams: 150 })).toBe('150 g')
     expect(describeAmount({ qty: 1, portionLabel: '2 rotis (80 g)', grams: 80 })).toBe('2 rotis (80 g)')
+  })
+})
+
+describe('deleting', () => {
+  const egg: Food = { id: 'usda:egg', name: 'Egg', source: 'usda', per100: { kcal: 155 }, portions: [] }
+
+  it('can be undone, and the restored entry counts as a new change to back up', async () => {
+    const e = await logFood('2026-12-24', 'breakfast', egg, { grams: 50, qty: 1, portionLabel: '1 large' })
+    await deleteWithUndo('entries', e.id, 'Egg')
+    const gone = await db.entries.get(e.id)
+    expect(alive(gone)).toBe(false)
+    expect(currentToast()?.action?.label).toBe('Undo')
+    await restoreDeleted('entries', [e.id])
+    const back = await db.entries.get(e.id)
+    expect(alive(back)).toBe(true)
+    expect(back!.updatedAt).toBeGreaterThanOrEqual(gone!.updatedAt)
+    expect(back!.grams).toBe(50)
   })
 })

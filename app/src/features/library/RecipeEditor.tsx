@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { IconPlus } from '../../components/icons'
 import { Button, Card, Field, Input, NumberInput, Sheet } from '../../components/ui'
-import { newId, save, softDelete, type Food, type Recipe, type RecipeIngredient } from '../../db/db'
-import { describeAmount, snapshot } from '../../lib/actions'
+import { newId, save, type Food, type Recipe, type RecipeIngredient } from '../../db/db'
+import { deleteWithUndo, describeAmount, snapshot } from '../../lib/actions'
 import { fmt, scale } from '../../lib/nutrients'
 import { recipeNutrition } from '../../lib/recipes'
 import { SearchPanel } from '../add/SearchPanel'
@@ -61,7 +61,7 @@ export function RecipeEditor({ existing, onClose }: { existing?: Recipe; onClose
     <Sheet
       title={existing ? 'Edit recipe' : 'New recipe'}
       onClose={onClose}
-      right={existing && <button className="px-2 text-bad" onClick={async () => { await softDelete('recipes', existing.id); onClose() }}>Delete</button>}
+      right={existing && <button className="px-2 text-bad" onClick={async () => { await deleteWithUndo('recipes', existing.id, existing.name); onClose() }}>Delete</button>}
       footer={<Button className="w-full" disabled={!valid} onClick={() => submit()}>Save recipe</Button>}
     >
       <div className="space-y-4 p-4">

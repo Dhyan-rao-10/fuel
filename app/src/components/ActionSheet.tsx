@@ -10,7 +10,7 @@ export interface Action {
 /** iOS-style bottom action sheet. */
 export function ActionSheet({ title, actions, onClose }: { title?: ReactNode; actions: Action[]; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={onClose}>
       <div className="safe-bottom w-full space-y-2 p-3" onClick={(e) => e.stopPropagation()}>
         <div className="overflow-hidden rounded-2xl bg-surface">
           {title && <div className="border-b border-line px-4 py-3 text-center text-sm text-muted">{title}</div>}

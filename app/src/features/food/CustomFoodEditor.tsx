@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Input, NumberInput, Segmented, Sheet } from '../../components/ui'
-import { newId, save, softDelete, type CustomFood, type FoodSource } from '../../db/db'
+import { newId, save, type CustomFood, type FoodSource } from '../../db/db'
+import { deleteWithUndo } from '../../lib/actions'
 import type { NutrientKey, Nutrients } from '../../lib/nutrients'
 
 const FIELDS: { key: NutrientKey; label: string; unit: string }[] = [
@@ -70,7 +71,7 @@ export function CustomFoodEditor({ existing, draft, onSaved, onClose, title }: {
     <Sheet
       title={title ?? (existing ? 'Edit food' : 'New food')}
       onClose={onClose}
-      right={existing && <button className="px-2 text-bad" onClick={async () => { await softDelete('foods', existing.id); onClose() }}>Delete</button>}
+      right={existing && <button className="px-2 text-bad" onClick={async () => { await deleteWithUndo('foods', existing.id, existing.name); onClose() }}>Delete</button>}
       footer={<Button className="w-full" disabled={!valid} onClick={() => submit()}>Save food</Button>}
     >
       <div className="space-y-4 p-4">

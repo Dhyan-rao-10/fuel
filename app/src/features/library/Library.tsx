@@ -2,8 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { IconPlus } from '../../components/icons'
 import { Button, Empty, Segmented, Sheet } from '../../components/ui'
-import { alive, db, save, softDelete, type CustomFood, type Favorite, type Recipe, type SavedMeal } from '../../db/db'
-import { describeAmount } from '../../lib/actions'
+import { alive, db, type CustomFood, type Favorite, type Recipe, type SavedMeal } from '../../db/db'
+import { deleteWithUndo, describeAmount } from '../../lib/actions'
 import { fmt, scale } from '../../lib/nutrients'
 import { recipeNutrition, recipeToFood } from '../../lib/recipes'
 import { FoodRow } from '../add/SearchPanel'
@@ -77,7 +77,7 @@ export function Library() {
         <Sheet
           title={meal.name}
           onClose={() => setMeal(null)}
-          footer={<Button variant="danger" className="w-full" onClick={async () => { await softDelete('meals', meal.id); setMeal(null) }}>Delete meal</Button>}
+          footer={<Button variant="danger" className="w-full" onClick={async () => { await deleteWithUndo('meals', meal.id, meal.name); setMeal(null) }}>Delete meal</Button>}
         >
           <div className="divide-y divide-line">
             {meal.items.map((it, i) => (
@@ -97,7 +97,7 @@ function FavoriteRow({ fav }: { fav: Favorite }) {
   return (
     <div className="flex items-center">
       <div className="min-w-0 flex-1"><FoodRow food={fav.food} onClick={() => {}} /></div>
-      <button className="px-4 text-sm text-bad" onClick={() => save<Favorite>('favorites', { ...fav, deleted: 1 })}>Remove</button>
+      <button className="px-4 text-sm text-bad" onClick={() => deleteWithUndo('favorites', fav.id, fav.food.name)}>Remove</button>
     </div>
   )
 }
