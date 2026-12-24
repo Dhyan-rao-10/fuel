@@ -1,17 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
-import { IconSearch } from '../../components/icons'
+import { IconPlus, IconSearch } from '../../components/icons'
 import { Empty, Input, SourceTag, Spinner } from '../../components/ui'
-import { alive, db, type Food, type SavedMeal } from '../../db/db'
-import { recentFoods } from '../../lib/actions'
+import { alive, db, MEALS, type Food, type Meal, type SavedMeal } from '../../db/db'
+import { describeAmount, type Amount } from '../../lib/actions'
 import { searchFoods, type SearchHit } from '../../lib/foodIndex'
 import { fmt, scale } from '../../lib/nutrients'
+import { foodHistory, foodKey, type LoggedFood } from '../../lib/recents'
 
-export function FoodRow({ food, onClick, detail }: { food: Food; onClick: () => void; detail?: string }) {
+export function FoodRow({ food, onClick, detail, grams }: { food: Food; onClick: () => void; detail?: string; grams?: number }) {
   const p = food.portions[0]
-  const n = p ? scale(food.per100, p.grams) : food.per100
+  const n = scale(food.per100, grams ?? p?.grams ?? 100)
   return (
-    <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface">
+    <button onClick={onClick} className="flex w-full min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left active:bg-surface">
       <div className="min-w-0 flex-1">
         <div className="truncate">{food.name}</div>
         <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
@@ -27,6 +28,22 @@ export function FoodRow({ food, onClick, detail }: { food: Food; onClick: () => 
   )
 }
 
+/** A food you've logged before, with last time's amount. The + logs exactly that again. */
+function AgainRow({ item, onPick, onAgain }: { item: LoggedFood; onPick: (f: Food, a: Amount) => void; onAgain: (l: LoggedFood) => void }) {
+  return (
+    <div className="flex items-center">
+      <FoodRow food={item.food} grams={item.amount.grams} detail={describeAmount(item.amount)} onClick={() => onPick(item.food, item.amount)} />
+      <button
+        className="flex shrink-0 items-center self-stretch pr-4 pl-1 text-accent"
+        onClick={() => onAgain(item)}
+        aria-label={`Add ${describeAmount(item.amount)} of ${item.food.name}`}
+      >
+        <span className="rounded-full bg-accent-soft p-1.5"><IconPlus /></span>
+      </button>
+    </div>
+  )
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
@@ -36,9 +53,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-export function SearchPanel({ onPick, onLogMeal, autoFocus }: {
-  onPick: (f: Food) => void
+export function SearchPanel({ onPick, onLogMeal, onAgain, meal, autoFocus }: {
+  /** `last`: how much of it you logged last time, if you have. */
+  onPick: (f: Food, last?: Amount) => void
   onLogMeal?: (m: SavedMeal) => void
+  /** Log a food again with last time's amount. Without it (choosing a match or an ingredient) there is no +. */
+  onAgain?: (l: LoggedFood) => void
+  /** Puts what you usually have at this meal first. */
+  meal?: Meal
   autoFocus?: boolean
 }) {
   const [q, setQ] = useState('')
@@ -65,8 +87,26 @@ export function SearchPanel({ onPick, onLogMeal, autoFocus }: {
   }, [q])
 
   const favorites = useLiveQuery(async () => (await db.favorites.toArray()).filter(alive).map((f) => f.food), [])
-  const recents = useLiveQuery(() => recentFoods(), [])
+  const history = useLiveQuery(() => foodHistory(meal), [meal])
+  // An AI estimate or quick add is only useful to log again, not as a match or an ingredient.
+  const pickable = (l: LoggedFood) => !!onAgain || (l.food.source !== 'ai' && l.food.source !== 'quick')
+  const usual = history?.usual.filter(pickable) ?? []
+  const recents = history?.recent.filter(pickable) ?? []
+  const row = (food: Food, item = history?.last.get(foodKey(food))) => (item && onAgain
+    ? <AgainRow key={food.id} item={{ ...item, food }} onPick={onPick} onAgain={onAgain} />
+    : <FoodRow key={food.id} food={food} onClick={() => onPick(food)} />)
   const meals = useLiveQuery(async () => (onLogMeal ? (await db.meals.toArray()).filter(alive) : []), [!!onLogMeal])
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const foundMeals = words.length ? (meals ?? []).filter((m) => words.every((w) => m.name.toLowerCase().includes(w))) : []
+  const mealRow = (m: SavedMeal) => (
+    <button key={m.id} onClick={() => onLogMeal?.(m)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface">
+      <div className="min-w-0 flex-1">
+        <div className="truncate">{m.name}</div>
+        <div className="text-xs text-muted">Saved meal · {m.items.length} item{m.items.length === 1 ? '' : 's'}</div>
+      </div>
+      <div className="tabular text-sm">{fmt(m.items.reduce((s, i) => s + (scale(i.food.per100, i.grams).kcal ?? 0), 0))} kcal</div>
+    </button>
+  )
 
   return (
     <div>
@@ -89,42 +129,23 @@ export function SearchPanel({ onPick, onLogMeal, autoFocus }: {
       {error && <p className="px-4 text-sm text-bad">{error}</p>}
 
       {hits ? (
-        hits.length ? (
+        hits.length || foundMeals.length ? (
           <div className="divide-y divide-line">
-            {hits.map((h) => <FoodRow key={h.food.id} food={h.food} onClick={() => onPick(h.food)} />)}
+            {foundMeals.map(mealRow)}
+            {hits.map((h) => row(h.food))}
           </div>
         ) : (
           !loading && <Empty>Nothing found. Try a simpler word, or use Describe to let the AI estimate it.</Empty>
         )
       ) : (
         <>
-          {!!meals?.length && onLogMeal && (
-            <Section title="Saved meals">
-              {meals.map((m) => {
-                const kcal = m.items.reduce((s, i) => s + (scale(i.food.per100, i.grams).kcal ?? 0), 0)
-                return (
-                  <button key={m.id} onClick={() => onLogMeal(m)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface">
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate">{m.name}</div>
-                      <div className="text-xs text-muted">{m.items.length} items</div>
-                    </div>
-                    <div className="tabular text-sm">{fmt(kcal)} kcal</div>
-                  </button>
-                )
-              })}
-            </Section>
+          {usual.length > 0 && meal && (
+            <Section title={`Usual ${MEALS.find((m) => m.id === meal)!.label}`}>{usual.map((l) => row(l.food, l))}</Section>
           )}
-          {!!favorites?.length && (
-            <Section title="Favourites">
-              {favorites.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />)}
-            </Section>
-          )}
-          {!!recents?.length && (
-            <Section title="Recent">
-              {recents.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />)}
-            </Section>
-          )}
-          {!favorites?.length && !recents?.length && !meals?.length && (
+          {!!meals?.length && <Section title="Saved meals">{meals.map(mealRow)}</Section>}
+          {!!favorites?.length && <Section title="Favourites">{favorites.map((f) => row(f))}</Section>}
+          {recents.length > 0 && <Section title="Recent">{recents.map((l) => row(l.food, l))}</Section>}
+          {history && !favorites?.length && !recents.length && !usual.length && !meals?.length && (
             <Empty>Search over 8,000 foods, including 850+ Indian dishes. Your favourites and recent foods will show here.</Empty>
           )}
         </>

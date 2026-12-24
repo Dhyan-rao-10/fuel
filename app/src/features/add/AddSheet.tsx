@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { IconBarcode, IconBolt, IconCamera, IconSearch, IconText } from '../../components/icons'
 import { toast } from '../../lib/toast'
 import { Button, Field, Input, NumberInput, Segmented, Sheet } from '../../components/ui'
 import { cx } from '../../lib/cx'
-import { MEALS, newId, type Food, type Meal, type SavedMeal } from '../../db/db'
-import { logFood, logSavedMeal } from '../../lib/actions'
+import { MEALS, newId, softDelete, type Food, type Meal, type SavedMeal } from '../../db/db'
+import { describeAmount, logFood, logSavedMeal, type Amount } from '../../lib/actions'
 import type { AiMeal } from '../../lib/api'
 import { AiReview } from '../ai/AiReview'
 import { DescribePanel, PhotoPanel } from '../ai/AiPanels'
@@ -30,10 +30,12 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
   const [tab, setTab] = useState<Tab>(initialTab)
   const loggingMeal = useRef(false)
   const [meal, setMeal] = useState<Meal>(initialMeal)
-  const [detail, setDetail] = useState<Food | null>(null)
+  const [detail, setDetail] = useState<{ food: Food; last?: Amount } | null>(null)
   const [scans, setScans] = useState(0)
   const [aiResult, setAiResult] = useState<AiMeal | null>(null)
   const [added, setAdded] = useState(0)
+
+  const onScanned = useCallback((food: Food) => setDetail({ food }), [])
 
   const bump = (n: number, what: string) => {
     setAdded((a) => a + n)
@@ -43,14 +45,15 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
   if (detail) {
     return (
       <FoodDetail
-        food={detail}
+        food={detail.food}
+        initial={detail.last}
         meal={meal}
         onMealChange={setMeal}
         onClose={() => setDetail(null)}
         onSubmit={async (a) => {
-          await logFood(date, meal, detail, a)
+          await logFood(date, meal, detail.food, a, detail.food.source === 'ai')
           setDetail(null)
-          bump(1, detail.name)
+          bump(1, detail.food.name)
         }}
       />
     )
@@ -93,7 +96,15 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
 
       {tab === 'search' && (
         <SearchPanel
-          onPick={setDetail}
+          meal={meal}
+          onPick={(food, last) => setDetail({ food, last })}
+          onAgain={async ({ food, amount, ai }) => {
+            const e = await logFood(date, meal, food, amount, ai)
+            setAdded((n) => n + 1)
+            toast(`Added ${describeAmount(amount)} · ${food.name}`, {
+              label: 'Undo', run: () => { void softDelete('entries', e.id); setAdded((n) => n - 1) },
+            })
+          }}
           onLogMeal={async (m: SavedMeal) => {
             if (loggingMeal.current) return
             loggingMeal.current = true
@@ -102,7 +113,7 @@ export function AddSheet({ date, meal: initialMeal, initialTab = 'search', onClo
         />
       )}
 
-      {tab === 'scan' && <ScanFood key={scans} onFood={setDetail} />}
+      {tab === 'scan' && <ScanFood key={scans} onFood={onScanned} />}
 
       {tab === 'photo' && <PhotoPanel onResult={setAiResult} />}
       {tab === 'describe' && <DescribePanel onResult={setAiResult} />}

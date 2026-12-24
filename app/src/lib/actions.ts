@@ -14,6 +14,9 @@ export interface Amount {
   qty: number
 }
 
+/** Units that take an s: "2 cups". Sizes ("2 large") and Indian names ("2 chapati") are left alone. */
+const COUNTED = /^(cup|slice|piece|scoop|serving|bowl|cube|plate|can|bar|egg)\b/
+
 /**
  * How an amount reads in lists. portionLabel is the portion's own label ("1 chapati",
  * "1 serving (38 g)"), or "g" for plain grams, or free text with qty 1 (AI items, quick add).
@@ -23,7 +26,7 @@ export function describeAmount({ qty, portionLabel, grams }: Amount): string {
   if (portionLabel === 'g') return `${Math.round(grams)} g`
   if (portionLabel === 'ml') return `${Math.round(qty)} ml`
   if (q === 1) return portionLabel
-  if (/^1 /.test(portionLabel)) return `${q} ${portionLabel.slice(2)}`
+  if (/^1 /.test(portionLabel)) return `${q} ${portionLabel.slice(2).replace(COUNTED, '$1s')}`
   return `${q} × ${portionLabel}`
 }
 
@@ -80,22 +83,6 @@ export async function toggleFavorite(food: Food) {
 
 export async function logWeight(date: string, kg: number) {
   await save<WeightEntry>('weights', { id: date, kg })
-}
-
-/** Distinct foods logged recently, most recent first. */
-export async function recentFoods(limit = 25): Promise<Food[]> {
-  const from = addDays(dayKey(), -45)
-  const entries = (await db.entries.where('date').aboveOrEqual(from).toArray()).filter(alive)
-  entries.sort((a, b) => b.createdAt - a.createdAt)
-  const seen = new Set<string>()
-  const out: Food[] = []
-  for (const e of entries) {
-    if (e.food.source === 'quick' || e.food.source === 'ai' || seen.has(e.food.id)) continue
-    seen.add(e.food.id)
-    out.push(e.food)
-    if (out.length >= limit) break
-  }
-  return out
 }
 
 export interface CheckinOutcome {

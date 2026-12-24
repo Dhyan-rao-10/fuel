@@ -26,6 +26,8 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
 }) {
   const portions = useMemo(() => {
     const list = food.portions.filter((p) => p.grams > 0)
+    // A quick add has no weight: its amount is "the whole thing", not 100 g.
+    if (food.source === 'quick') return [{ label: 'quick add', grams: 100 }]
     const ml = mlUnit(list)
     return [...list, ...(ml ? [ml] : []), GRAM]
   }, [food])
@@ -78,7 +80,7 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
           <h1 className="text-xl leading-tight font-semibold">{food.name}</h1>
           <div className="mt-1 flex items-center gap-2 text-sm text-muted">
             <SourceTag source={food.source} />
-            <span>{fmt(food.per100.kcal)} kcal / 100 g</span>
+            {food.source !== 'quick' && <span>{fmt(food.per100.kcal)} kcal / 100 g</span>}
           </div>
         </div>
 
@@ -110,11 +112,11 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
             }}
           >
             {portions.map((p, i) => (
-              <option key={i} value={i}>{p === GRAM ? 'grams' : p.label === 'ml' ? 'ml' : `${p.label} (${fmt(p.grams)} g)`}</option>
+              <option key={i} value={i}>{food.source === 'quick' ? 'as added' : p === GRAM ? 'grams' : p.label === 'ml' ? 'ml' : `${p.label} (${fmt(p.grams)} g)`}</option>
             ))}
           </select>
         </div>
-        {portion !== GRAM && <p className="-mt-2 text-sm text-muted">= {fmt(grams)} g</p>}
+        {portion !== GRAM && food.source !== 'quick' && <p className="-mt-2 text-sm text-muted">= {fmt(grams)} g</p>}
         <QuickAdjust value={qty} onChange={setQty} grams={portion === GRAM || portion.label === 'ml'} unit={portion.label === 'ml' ? 'ml' : 'g'} />
 
         <Card>
