@@ -76,12 +76,15 @@ body {
   overscroll-behavior-y: none;
 }
 
-input,
-select,
-textarea,
-button {
-  font: inherit;
-  color: inherit;
+/* In the base layer: outside a layer this would beat every text colour and size class on a button. */
+@layer base {
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    color: inherit;
+  }
 }
 
 /* iOS zooms into inputs below 16px; keep them at 16px. */
