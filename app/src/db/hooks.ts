@@ -91,13 +91,14 @@ export async function loggedIntake(from: string, to: string): Promise<Map<string
 /** Days below this are treated as not fully logged by the weekly check-in. */
 export const MIN_LOGGED_KCAL = 800
 
+/** `full`: finished days that count, by the same rule as the weekly check-in. */
 export function useIntakeHistory(days: number) {
   return useLiveQuery(async () => {
     const to = dayKey()
     const from = addDays(to, -(days - 1))
-    const entries = (await db.entries.where('date').between(from, to, true, true).toArray()).filter(alive)
+    const [rows, full] = await Promise.all([db.entries.where('date').between(from, to, true, true).toArray(), loggedIntake(from, addDays(to, -1))])
     const byDay = new Map<string, LogEntry[]>()
-    for (const e of entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e])
-    return { from, to, byDay }
+    for (const e of rows.filter(alive)) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e])
+    return { from, to, byDay, full: new Set(full.keys()) }
   }, [days])
 }

@@ -1,5 +1,8 @@
 import { addDays, daysBetween } from './dates'
 
+/** Weigh-ins this far from the trend are more likely a typo than a real change. */
+const UNLIKELY_KG = 3
+
 export interface WeightPoint {
   date: string
   kg: number
@@ -48,4 +51,32 @@ export function trendOn(trend: TrendPoint[], date: string): number | undefined {
   const last = trend[trend.length - 1]
   if (date >= last.date) return last.trend
   return trend[daysBetween(trend[0].date, date)]?.trend
+}
+
+/**
+ * How fast your weight is really moving, kg per week: the slope of a straight line through the
+ * weigh-ins of the last `days` days. The smoothed trend runs about 9 days behind the scale, so
+ * reading the pace off it shows too little in the first weeks. Undefined until there are at least
+ * 7 weigh-ins spread over 2 weeks; before that, water swings are bigger than the change itself.
+ */
+export function weeklyPace(weights: WeightPoint[], today: string, days = 21): number | undefined {
+  const from = addDays(today, -(days - 1))
+  const pts = weights.filter((w) => w.kg > 0 && w.date >= from && w.date <= today).map((w) => ({ x: daysBetween(from, w.date), y: w.kg }))
+  if (pts.length < 7) return undefined
+  const xs = pts.map((p) => p.x)
+  if (Math.max(...xs) - Math.min(...xs) < 13) return undefined
+  const mx = xs.reduce((a, b) => a + b, 0) / pts.length
+  const my = pts.reduce((s, p) => s + p.y, 0) / pts.length
+  const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0)
+  return (pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx) * 7
+}
+
+/** Why a typed weight looks wrong, or undefined if it's fine. `sure`: it can't be right at all. */
+export function weightProblem(kg: number | undefined, trendKg?: number): { message: string; sure: boolean } | undefined {
+  if (!kg || kg <= 20 || kg >= 400) return { message: 'Enter your weight in kg, like 62.5.', sure: true }
+  const diff = trendKg == null ? 0 : kg - trendKg
+  if (Math.abs(diff) > UNLIKELY_KG) {
+    return { message: `That's ${Math.abs(diff).toFixed(1)} kg ${diff > 0 ? 'above' : 'below'} your trend. Save again if it's right.`, sure: false }
+  }
+  return undefined
 }

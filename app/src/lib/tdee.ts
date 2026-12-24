@@ -43,10 +43,14 @@ export function initialTdee(p: Profile, kg: number, year = new Date().getFullYea
   return Math.round(mifflinBmr(p.sex, kg, p.heightCm, year - p.birthYear) * p.activity)
 }
 
-export function computeTargets(p: Profile, tdee: number, kg: number): Targets {
+/** The rate of weight change you're aiming for, kg per week (negative when losing). */
+export function goalPace(p: Pick<Profile, 'goal' | 'ratePctPerWeek'>, kg: number): number {
   const sign = p.goal === 'gain' ? 1 : p.goal === 'lose' ? -1 : 0
-  const kgPerWeek = (sign * p.ratePctPerWeek * kg) / 100
-  const kcal = Math.round((tdee + (kgPerWeek * KCAL_PER_KG) / 7) / 10) * 10
+  return (sign * p.ratePctPerWeek * kg) / 100
+}
+
+export function computeTargets(p: Profile, tdee: number, kg: number): Targets {
+  const kcal = Math.round((tdee + (goalPace(p, kg) * KCAL_PER_KG) / 7) / 10) * 10
   const protein = Math.round(p.proteinGPerKg * kg)
   const fat = Math.round(Math.max((kcal * p.fatPct) / 100 / 9, 0.6 * kg))
   const carbs = Math.max(0, Math.round((kcal - 4 * protein - 9 * fat) / 4))

@@ -6,12 +6,13 @@ import { toast } from '../../lib/toast'
 import { Button, Card, MacroBar, NumberInput, Sheet, SourceTag } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { alive, db, MEALS, save, type DayStatus, type Food, type LogEntry, type Meal } from '../../db/db'
-import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
+import { entryNutrients, totalsOf, useEntries, useTargets, useTrend } from '../../db/hooks'
 import { copyMeal, deleteWithUndo, describeAmount, logWeight, saveMealTemplate, snapshot, updateEntry } from '../../lib/actions'
 import { remember } from '../../lib/aiMemory'
 import { addDays, prettyDay, weighInStreak } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
 import { mealNow } from '../../lib/suggest'
+import { trendOn, weightProblem } from '../../lib/trend'
 import { AddSheet } from '../add/AddSheet'
 import { SearchPanel } from '../add/SearchPanel'
 import { FoodDetail } from '../food/FoodDetail'
@@ -269,6 +270,8 @@ function ProteinToGo({ eaten, target }: { eaten: number; target: number }) {
 function WeightRow({ date, kg, isToday }: { date: string; kg?: number; isToday: boolean }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState<number | undefined>(kg)
+  const [problem, setProblem] = useState<string | null>(null)
+  const trend = useTrend()
   const streak = useLiveQuery(async () => {
     const rows = await db.weights.toArray()
     return weighInStreak(new Set(rows.filter(alive).map((w) => w.id)), date)
@@ -278,7 +281,7 @@ function WeightRow({ date, kg, isToday }: { date: string; kg?: number; isToday: 
     const nudge = isToday && kg == null
     return (
       <button
-        onClick={() => { setValue(kg); setEditing(true) }}
+        onClick={() => { setValue(kg); setProblem(null); setEditing(true) }}
         className={cx('flex w-full items-center justify-between rounded-2xl bg-surface px-4 py-3 text-left', nudge && 'ring-1 ring-accent/60')}
       >
         <span>
@@ -292,18 +295,23 @@ function WeightRow({ date, kg, isToday }: { date: string; kg?: number; isToday: 
   }
   return (
     <form
-      className="flex items-center gap-2 rounded-2xl bg-surface px-4 py-2"
+      className="rounded-2xl bg-surface px-4 py-2"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (value && value > 20 && value < 400) {
-          await logWeight(date, value)
-          setEditing(false)
-        }
+        const p = weightProblem(value, trend && trendOn(trend, date))
+        // An unlikely number needs a second tap on Save; an impossible one is refused.
+        if (p && (p.sure || problem !== p.message)) return setProblem(p.message)
+        await logWeight(date, value!)
+        setEditing(false)
       }}
     >
-      <span className="flex-1 text-muted">Weight (kg)</span>
-      <NumberInput autoFocus className="h-9 w-24 text-right" value={value} onChange={setValue} />
-      <Button type="submit" className="h-9">Save</Button>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-muted">Weight (kg)</span>
+        <NumberInput autoFocus className="h-9 w-20 text-right" value={value} onChange={setValue} aria-label="Weight in kg" />
+        <Button type="submit" className="h-9">Save</Button>
+        <Button type="button" variant="ghost" className="h-9 px-1" onClick={() => setEditing(false)}>Cancel</Button>
+      </div>
+      {problem && <p className="pt-2 pb-1 text-sm text-warn">{problem}</p>}
     </form>
   )
 }
