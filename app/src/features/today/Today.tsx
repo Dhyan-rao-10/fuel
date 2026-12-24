@@ -9,7 +9,7 @@ import { alive, db, MEALS, save, softDelete, type DayStatus, type Food, type Log
 import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
 import { copyMeal, describeAmount, logWeight, saveMealTemplate, snapshot, updateEntry } from '../../lib/actions'
 import { remember } from '../../lib/aiMemory'
-import { addDays, dayKey, prettyDay, weighInStreak } from '../../lib/dates'
+import { addDays, prettyDay, weighInStreak } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
 import { mealNow } from '../../lib/suggest'
 import { AddSheet } from '../add/AddSheet'
@@ -19,8 +19,9 @@ import { ScanSheet } from '../scan/ScanFood'
 import { SuggestSheet } from '../suggest/SuggestSheet'
 import { NutrientsSheet } from './NutrientsSheet'
 
-export function Today({ banner }: { banner?: React.ReactNode }) {
-  const [date, setDate] = useState(dayKey())
+export function Today({ banner, today }: { banner?: React.ReactNode; today: string }) {
+  const [date, setDate] = useState(today)
+  const [lastToday, setLastToday] = useState(today)
   const entries = useEntries(date)
   const current = useTargets()
   const [adding, setAdding] = useState<{ meal: Meal; tab?: 'search' | 'scan' | 'photo' | 'describe' } | null>(null)
@@ -46,7 +47,13 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
   const t = current?.targets
   const eaten = totals.values.kcal
   const remaining = t ? t.kcal - eaten : 0
-  const isToday = date === dayKey()
+  const isToday = date === today
+
+  // A new day has started: move on to it, unless you're looking at another day or in the middle of something.
+  if (today !== lastToday && !adding && !editing && !asking && !menu && !naming && !showNutrients) {
+    setLastToday(today)
+    if (date === lastToday) setDate(today)
+  }
 
   const closeEditor = () => { setEditing(null); setSwappedFrom(null); setSwapping(null) }
   /** Same amount in grams, different food. Nothing is saved until you tap Save. */
@@ -63,7 +70,21 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
     <div className="space-y-4 px-4 pb-6">
       <header className="flex items-center justify-between pt-2">
         <button className="p-2 text-muted" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><IconChevron dir="left" /></button>
-        <button className="text-[17px] font-semibold" onClick={() => setDate(dayKey())}>{prettyDay(date)}</button>
+        <div className="flex items-center gap-2">
+          {/* The native date picker, laid invisibly over the title, so any day is two taps away. */}
+          <label className="relative px-2 py-1 text-[17px] font-semibold">
+            {prettyDay(date)}
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => e.target.value && setDate(e.target.value)}
+              onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* opens by itself on iPhone */ } }}
+              className="absolute inset-0 size-full opacity-0"
+              aria-label="Choose a day"
+            />
+          </label>
+          {!isToday && <button className="rounded-full bg-accent-soft px-3 py-1 text-sm font-medium text-accent" onClick={() => setDate(today)}>Today</button>}
+        </div>
         <button className="p-2 text-muted" onClick={() => setDate(addDays(date, 1))} aria-label="Next day"><IconChevron /></button>
       </header>
 
@@ -207,6 +228,10 @@ export function Today({ banner }: { banner?: React.ReactNode }) {
               const n = await copyMeal(addDays(date, -1), menu, date)
               toast(n ? `Copied ${n} item${n === 1 ? '' : 's'}` : 'Nothing to copy')
             } },
+            ...(!isToday && byMeal(menu).length ? [{ label: 'Copy to today', onClick: async () => {
+              const n = await copyMeal(date, menu, today)
+              toast(`Copied ${n} item${n === 1 ? '' : 's'} to today`)
+            } }] : []),
             ...(byMeal(menu).length ? [{ label: 'Save as a meal', onClick: () => setNaming(menu) }] : []),
           ]}
         />

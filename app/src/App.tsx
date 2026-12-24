@@ -15,6 +15,7 @@ import type { ServerConfig } from './lib/api'
 import { warmFoodSearch } from './lib/foodIndex'
 import { fmt } from './lib/nutrients'
 import { importAll, startAutoSync, syncNow } from './lib/sync'
+import { useToday } from './lib/useToday'
 
 // Charts (Recharts) are the biggest dependency and only needed on this tab.
 const Progress = lazy(() => import('./features/progress/Progress').then((m) => ({ default: m.Progress })))
@@ -32,6 +33,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('today')
   const [restoring, setRestoring] = useState(false)
   const [checkin, setCheckin] = useState<CheckinOutcome | null>(null)
+  const today = useToday()
 
   useEffect(() => {
     // Ask iOS/browsers not to evict our data under storage pressure.
@@ -43,7 +45,7 @@ export default function App() {
   const hasProfile = !!profile
   useEffect(() => {
     if (hasProfile) void maybeRunCheckin().then((r) => r.ran && setCheckin(r))
-  }, [hasProfile])
+  }, [hasProfile, today])
 
   if (profile === undefined) {
     return <div className="flex h-full items-center justify-center text-muted"><Spinner /></div>
@@ -76,10 +78,10 @@ export default function App() {
     <div className="flex h-full flex-col">
       <main className="safe-top flex-1 overflow-y-auto">
         <div className="mx-auto max-w-lg">
-          {tab === 'today' && <Today banner={banner} />}
+          {tab === 'today' && <Today banner={banner} today={today} />}
           {tab === 'progress' && (
             <Suspense fallback={<div className="flex justify-center py-16"><Spinner className="text-muted" /></div>}>
-              <Progress />
+              <Progress key={today} />
             </Suspense>
           )}
           {tab === 'library' && <Library />}
@@ -92,6 +94,7 @@ export default function App() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
+              aria-current={tab === t.id ? 'page' : undefined}
               className={cx('flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px]', tab === t.id ? 'text-accent' : 'text-muted')}
             >
               <t.icon />
