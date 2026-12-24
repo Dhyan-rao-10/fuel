@@ -5,7 +5,8 @@ A Home Screen web app for one person, built for Indian food. It supports:
 - **Logging food** by barcode scan, meal photo, a typed or dictated description, search across about 8,000 Indian and generic foods, or quick add.
 - **Restaurant dishes:** name the place ("California Burrito paneer rice bowl, regular") and it looks up the chain's listed nutrition on the web.
 - **Adaptive targets** in the style of MacroFactor, for building muscle.
-- **Tracking** of your weight trend, micronutrients against ICMR-NIN targets, recipes, saved meals and favourites.
+- **One-tap repeats:** what you usually eat at each meal comes first, with last time's amount.
+- **Tracking** of your weight trend and weekly pace against your goal, micronutrients against ICMR-NIN targets, recipes, saved meals and favourites.
 
 It works offline, and backs up to your own free Cloudflare account. There are no user accounts: each person deploys their own copy, and one secret token links the phone to it.
 

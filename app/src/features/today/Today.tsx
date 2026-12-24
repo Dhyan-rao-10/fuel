@@ -228,7 +228,7 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
             ...(isToday ? [{ label: 'Ask AI', onClick: () => setAsking(menu) }] : []),
             { label: 'Scan a barcode', onClick: () => setAdding({ meal: menu, tab: 'scan' }) },
             { label: 'Snap a photo', onClick: () => setAdding({ meal: menu, tab: 'photo' }) },
-            { label: `Copy from ${prettyDay(addDays(date, -1)).toLowerCase()}`, onClick: async () => {
+            { label: `Copy from ${isToday ? 'yesterday' : prettyDay(addDays(date, -1))}`, onClick: async () => {
               const n = await copyMeal(addDays(date, -1), menu, date)
               toast(n ? `Copied ${n} item${n === 1 ? '' : 's'}` : 'Nothing to copy')
             } },
