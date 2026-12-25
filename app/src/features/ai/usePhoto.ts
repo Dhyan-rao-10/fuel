@@ -8,7 +8,7 @@ export function usePhoto() {
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const reset = () => {
-    if (preview) URL.revokeObjectURL(preview)
+    if (preview) setTimeout(() => URL.revokeObjectURL(preview), 1000) // it's still on screen while the sheet slides away
     setImage(null); setPreview(null); setNote(''); setError(null)
   }
   const pick = async (file: File | undefined) => {
