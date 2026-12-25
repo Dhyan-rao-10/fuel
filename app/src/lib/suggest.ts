@@ -7,12 +7,6 @@ import type { AiItem, Suggestions } from './api'
 import { addDays } from './dates'
 import type { Targets } from './tdee'
 
-/** The meal you're most likely planning at this time of day. */
-export function mealNow(now = new Date()): Meal {
-  const h = now.getHours() + now.getMinutes() / 60
-  return h < 4 ? 'dinner' : h < 12 ? 'breakfast' : h < 15.5 ? 'lunch' : h < 19 ? 'snacks' : 'dinner'
-}
-
 const mealLabel = (m: Meal) => MEALS.find((x) => x.id === m)!.label.toLowerCase()
 
 /** Names you logged most in the last 30 days, most often first. */

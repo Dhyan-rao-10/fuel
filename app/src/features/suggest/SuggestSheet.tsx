@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
-import { Button, Card, ErrorNote, Input, Segmented, Sheet, Spinner } from '../../components/ui'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { IconSend } from '../../components/icons'
+import { Button, ErrorNote, IconButton, PillSelect, Segmented, Sheet, Skeleton } from '../../components/ui'
 import { MEALS, setSetting, SETTING, type LogEntry, type Meal } from '../../db/db'
 import { useSetting } from '../../db/hooks'
-import { aiSuggest, providerLabel, type AiItem, type Suggestions } from '../../lib/api'
+import { aiSuggest, type AiItem, type Suggestions } from '../../lib/api'
 import { fmt } from '../../lib/nutrients'
 import { amountText, answerSummary, dayContext, usualFoods, type AmountUnit } from '../../lib/suggest'
 import type { Targets } from '../../lib/tdee'
@@ -13,10 +14,12 @@ interface Turn { question: string; answer: Suggestions }
 
 const sum = (items: AiItem[], k: 'kcal' | 'protein') => items.reduce((s, i) => s + i[k], 0)
 
-/** Ask for meal ideas that fit what you've eaten today; any idea can be checked and logged. */
-export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClose }: {
+/** Ask what to eat. The AI knows today's log, what's left and your usual foods; any idea can be added. */
+export function SuggestSheet({ date, meal: initialMeal, question: first, entries, targets, onClose }: {
   date: string
   meal: Meal
+  /** Asked as soon as it opens. */
+  question?: string
   entries: LogEntry[]
   targets?: Targets
   onClose: () => void
@@ -28,111 +31,120 @@ export function SuggestSheet({ date, meal: initialMeal, entries, targets, onClos
   const [error, setError] = useState<string | null>(null)
   const [picked, setPicked] = useState<{ items: AiItem[]; provider?: string } | null>(null)
   const unit = useSetting<AmountUnit>(SETTING.amountUnit) ?? 'g'
-  const top = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLInputElement>(null)
+  const label = MEALS.find((m) => m.id === meal)!.label.toLowerCase()
 
-  const ask = async (q: string) => {
+  const ask = useCallback(async (q: string, before: Turn[]) => {
     const question = q.trim()
-    if (!question || asking) return
+    if (!question) return
     setAsking(question); setError(null); setText('')
     ;(document.activeElement as HTMLElement | null)?.blur() // puts the keyboard away so the answer is visible
-    top.current?.scrollIntoView({ block: 'start' })
     try {
       const context = dayContext({ entries, targets, meal, usual: await usualFoods(date) })
-      const answer = await aiSuggest(question, context, turns.slice(-3).map((t) => ({ question: t.question, answer: answerSummary(t.answer) })))
-      setTurns((ts) => [...ts, { question, answer }])
+      const answer = await aiSuggest(question, context, before.slice(-3).map((t) => ({ question: t.question, answer: answerSummary(t.answer) })))
+      setTurns([...before, { question, answer }])
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setText(question)
     } finally {
       setAsking(null)
     }
-  }
+  }, [date, entries, meal, targets])
 
-  if (picked) {
-    return (
-      <AiReview
-        suggested
-        result={picked}
-        date={date}
-        meal={meal}
-        onClose={() => setPicked(null)}
-        onDone={(n) => { toast(`Added ${n} item${n === 1 ? '' : 's'}`); onClose() }}
-      />
-    )
-  }
+  const started = useRef(false)
+  useLayoutEffect(() => { if (!first) box.current?.focus({ preventScroll: true }) }, [first])
+  useEffect(() => {
+    if (!first || started.current) return
+    started.current = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void ask(first, [])
+  }, [first, ask])
 
   return (
-    <Sheet title="Ask AI" onClose={onClose}>
-      <div ref={top} className="space-y-4 p-4">
-        <Segmented value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(text) }}>
-          <Input
-            autoFocus={!turns.length}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={500}
-            enterKeyHint="send"
-            aria-label="Your question"
-            placeholder={turns.length ? 'Ask a follow-up' : 'What are you looking for?'}
-          />
-          <Button type="submit" className="shrink-0" disabled={!text.trim() || !!asking}>Ask</Button>
-        </form>
-        {error && <ErrorNote>{error}</ErrorNote>}
-        {!turns.length && !asking && (
-          <p className="text-sm text-muted">Ask anything about what to eat, in your own words. Ideas take into account what you've logged today, your targets and the foods you usually eat.</p>
-        )}
-        {asking && (
-          <div className="space-y-3">
-            <Question>{asking}</Question>
-            <p className="flex items-center gap-2 text-muted"><Spinner /> Looking at your day…</p>
-          </div>
-        )}
+    <>
+      <Sheet
+        title="Ask AI"
+        onClose={onClose}
+        right={<PillSelect label="Meal" value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />}
+      >
+        <div className="px-4 pb-4">
+          <form className="sticky top-0 z-10 bg-bg pt-1 pb-3" onSubmit={(e) => { e.preventDefault(); if (!asking) void ask(text, turns) }}>
+            <div className="flex items-center rounded-full bg-surface p-1">
+              <input
+                ref={box}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                maxLength={500}
+                enterKeyHint="send"
+                aria-label="Your question"
+                placeholder={turns.length ? 'Ask a follow-up' : 'Ask anything about food'}
+                className="min-h-11 min-w-0 flex-1 bg-transparent pl-4 outline-none"
+              />
+              <IconButton type="submit" label="Ask" tone="solid" disabled={!text.trim() || !!asking}><IconSend /></IconButton>
+            </div>
+          </form>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          {!turns.length && !asking && !error && (
+            <p className="px-1 text-sm text-muted">It knows what you've eaten today, what's left, and your usual foods.</p>
+          )}
+          {asking && (
+            <div role="status">
+              <Question>{asking}</Question>
+              <p className="pt-4 text-muted">Looking at your day…</p>
+              <Skeleton />
+            </div>
+          )}
 
-        {turns.some((t) => t.answer.ideas.length > 0) && (
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-muted">Show amounts in</span>
-            <Segmented
-              className="w-48"
-              value={unit}
-              onChange={(u) => void setSetting(SETTING.amountUnit, u)}
-              options={[{ value: 'g', label: 'Grams' }, { value: 'serving', label: 'Servings' }]}
-            />
-          </div>
-        )}
-
-        {/* Newest first, right under the text box. */}
-        {turns.map((t, i) => (
-          <div key={i} className="space-y-3">
-            <Question>{t.question}</Question>
-            {t.answer.reply && <p>{t.answer.reply}</p>}
-            {t.answer.ideas.map((idea, j) => (
-              <Card key={j}>
-                <div className="flex items-baseline gap-3">
-                  <h3 className="min-w-0 flex-1 font-semibold">{idea.title}</h3>
-                  <span className="tabular shrink-0 text-sm"><b>{fmt(sum(idea.items, 'kcal'))}</b> kcal · {fmt(sum(idea.items, 'protein'))} g protein</span>
-                </div>
-                {idea.why && <p className="mt-0.5 text-sm text-muted">{idea.why}</p>}
-                <ul className="mt-2 space-y-1 text-sm">
-                  {idea.items.map((x, k) => (
-                    <li key={k} className="flex gap-3">
-                      <span className="min-w-0 flex-1">{x.name} <span className="text-muted">· {amountText(x, unit)}</span></span>
-                      <span className="tabular text-muted">{fmt(x.kcal)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button variant="secondary" className="mt-3 w-full" onClick={() => setPicked({ items: idea.items, provider: t.answer.provider })}>
-                  Add to {MEALS.find((m) => m.id === meal)!.label.toLowerCase()}
-                </Button>
-              </Card>
-            ))}
-            {t.answer.provider && <p className="text-center text-xs text-muted">Suggested by {providerLabel(t.answer.provider)} · calories are estimates</p>}
-          </div>
-        )).reverse()}
-      </div>
-    </Sheet>
+          {/* Newest first, right under the text box. */}
+          {turns.map((t, i) => (
+            <article key={i} className="pb-8">
+              <Question>{t.question}</Question>
+              {t.answer.reply && <p className="pt-3">{t.answer.reply}</p>}
+              {i === turns.length - 1 && t.answer.ideas.length > 0 && (
+                <Segmented
+                  className="mt-4"
+                  value={unit}
+                  onChange={(u) => void setSetting(SETTING.amountUnit, u)}
+                  options={[{ value: 'g', label: 'Grams' }, { value: 'serving', label: 'Servings' }]}
+                />
+              )}
+              {t.answer.ideas.map((idea, j) => (
+                <section key={j} className="mt-3 rounded-2xl bg-surface p-4">
+                  <h3 className="text-lg font-semibold">{idea.title}</h3>
+                  {idea.why && <p className="text-sm text-muted">{idea.why}</p>}
+                  <ul className="mt-3 space-y-1.5">
+                    {idea.items.map((x, k) => (
+                      <li key={k} className="flex gap-3">
+                        <span className="min-w-0 flex-1">{x.name} <span className="text-sm whitespace-nowrap text-muted">{amountText(x, unit)}</span></span>
+                        <span className="tabular text-muted">{fmt(x.kcal)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="tabular text-sm"><b className="text-base">{fmt(sum(idea.items, 'kcal'))}</b> kcal · {fmt(sum(idea.items, 'protein'))} g protein</span>
+                    <Button className="min-h-11 rounded-full text-base" onClick={() => setPicked({ items: idea.items, provider: t.answer.provider })}>Add to {label}</Button>
+                  </div>
+                </section>
+              ))}
+              {t.answer.ideas.length > 0 && <p className="pt-2 text-center text-xs text-muted">Calories are estimates until you add them.</p>}
+            </article>
+          )).reverse()}
+        </div>
+      </Sheet>
+      {picked && (
+        <AiReview
+          suggested
+          result={picked}
+          date={date}
+          meal={meal}
+          onClose={() => setPicked(null)}
+          onDone={(n, to) => { toast(`Added ${n} food${n === 1 ? '' : 's'} to ${MEALS.find((m) => m.id === to)!.label.toLowerCase()}`); onClose() }}
+        />
+      )}
+    </>
   )
 }
 
 function Question({ children }: { children: React.ReactNode }) {
-  return <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-accent-soft px-3 py-2">{children}</p>
+  return <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-accent-soft px-4 py-2.5">{children}</p>
 }
