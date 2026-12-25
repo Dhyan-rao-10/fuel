@@ -1,7 +1,8 @@
 import { totalsOf, useEntries, useTargets } from '../db/hooks'
+import { dayKey } from '../lib/dates'
 import { fmt } from '../lib/nutrients'
 
-/** What a day's targets have left once this food is in, so you can judge the amount before logging it. */
+/** What a day's targets have left once this food is in, so you can judge the amount before adding it. */
 export function LeftAfter({ date, kcal, protein, replacing }: {
   date: string
   kcal: number
@@ -17,8 +18,10 @@ export function LeftAfter({ date, kcal, protein, replacing }: {
   const p = Math.round(current.targets.protein - eaten.protein - protein)
   return (
     <p className="tabular text-center text-sm text-muted">
-      After this: <b className={k < 0 ? 'text-warn' : 'text-text'}>{fmt(Math.abs(k))} kcal {k < 0 ? 'over' : 'left'}</b>
-      {' · '}{p > 0 ? `${p} g protein to go` : 'protein target hit'}
+      {k < 0 ? 'Puts you ' : 'Leaves '}
+      <b className={k < 0 ? 'text-warn' : 'text-text'}>{fmt(Math.abs(k))} kcal{k < 0 && ' over'}</b>
+      {p > 0 ? <>{k < 0 ? ', with ' : ' and '}{p} g protein{k < 0 && ' to go'}</> : ', protein done'}
+      {date === dayKey() ? ' for today' : ' for that day'}
     </p>
   )
 }

@@ -5,12 +5,12 @@ import { deleteWithUndo } from '../../lib/actions'
 import type { NutrientKey, Nutrients } from '../../lib/nutrients'
 
 const FIELDS: { key: NutrientKey; label: string; unit: string }[] = [
-  { key: 'kcal', label: 'Energy', unit: 'kcal' },
+  { key: 'kcal', label: 'Calories', unit: 'kcal' },
   { key: 'protein', label: 'Protein', unit: 'g' },
-  { key: 'carbs', label: 'Carbohydrate', unit: 'g' },
-  { key: 'fat', label: 'Total fat', unit: 'g' },
-  { key: 'fiber', label: 'Dietary fibre', unit: 'g' },
-  { key: 'sugar', label: 'Total sugars', unit: 'g' },
+  { key: 'carbs', label: 'Carbs', unit: 'g' },
+  { key: 'fat', label: 'Fat', unit: 'g' },
+  { key: 'fiber', label: 'Fibre', unit: 'g' },
+  { key: 'sugar', label: 'Sugar', unit: 'g' },
   { key: 'satFat', label: 'Saturated fat', unit: 'g' },
   { key: 'sodium', label: 'Sodium', unit: 'mg' },
   { key: 'cholesterol', label: 'Cholesterol', unit: 'mg' },
@@ -71,28 +71,32 @@ export function CustomFoodEditor({ existing, draft, onSaved, onClose, title }: {
     <Sheet
       title={title ?? (existing ? 'Edit food' : 'New food')}
       onClose={onClose}
-      right={existing && <button className="px-2 text-bad" onClick={async () => { await deleteWithUndo('foods', existing.id, existing.name); onClose() }}>Delete</button>}
-      footer={<Button className="w-full" disabled={!valid} onClick={() => submit()}>Save food</Button>}
+      footer={
+        <div className="flex gap-2">
+          {existing && <Button variant="danger" onClick={async () => { await deleteWithUndo('foods', existing.id, existing.name); onClose() }}>Delete</Button>}
+          <Button className="flex-1" disabled={!valid} onClick={() => submit()}>Save</Button>
+        </div>
+      }
     >
-      <div className="space-y-4 p-4">
-        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Amul Masti Dahi" /></Field>
+      <div className="space-y-4 px-4 pt-1 pb-4">
+        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Masti Dahi" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Brand (optional)"><Input value={brand} onChange={(e) => setBrand(e.target.value)} /></Field>
           <Field label="Barcode (optional)"><Input inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value)} /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Serving size (g)"><NumberInput value={servingGrams} onChange={setServingGrams} placeholder="e.g. 30" /></Field>
+          <Field label="Serving size (g)"><NumberInput value={servingGrams} onChange={setServingGrams} placeholder="30" /></Field>
           <Field label="Serving name"><Input value={servingLabel} onChange={(e) => setServingLabel(e.target.value)} /></Field>
         </div>
-        <Field label="Values on the label are">
+        <Field label="The numbers are">
           <Segmented value={basis} onChange={setBasis} options={[{ value: '100g', label: 'Per 100 g' }, { value: 'serving', label: 'Per serving' }]} />
         </Field>
         <div className="divide-y divide-line rounded-2xl bg-surface px-4">
           {FIELDS.map((f) => (
-            <label key={f.key} className="flex items-center gap-3 py-2">
-              <span className="flex-1 text-sm">{f.label}{f.key === 'kcal' && <span className="text-bad"> *</span>}</span>
+            <label key={f.key} className="flex min-h-14 items-center gap-3 py-1">
+              <span className="flex-1">{f.label}{f.key === 'kcal' && <span className="text-sm text-muted"> (needed)</span>}</span>
               <NumberInput
-                className="h-9 w-24 text-right"
+                className="w-24 text-right"
                 value={values[f.key] != null ? Math.round(values[f.key]! * 100) / 100 : undefined}
                 onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))}
               />
