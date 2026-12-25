@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Field, NumberInput } from '../../components/ui'
+import { Button, Field, NumberInput } from '../../components/ui'
 import { setSetting, SETTING } from '../../db/db'
 import type { StoredProfile } from '../../db/hooks'
 import { logWeight } from '../../lib/actions'
@@ -29,25 +29,29 @@ export function Onboarding({ onRestore }: { onRestore: () => void }) {
   }
 
   return (
-    <div className="safe-top safe-bottom mx-auto max-w-lg space-y-5 px-4 py-6">
-      <div>
-        <h1 className="text-3xl font-semibold">Welcome to Fuel</h1>
-        <p className="mt-1 text-muted">A few details for your starting targets. They adjust every week from your real data.</p>
-      </div>
-      <Field label="Current weight (kg)"><NumberInput value={kg} onChange={setKg} placeholder="e.g. 68.5" /></Field>
-      <BodyFields p={p} set={set} />
-      <GoalFields p={p} set={set} />
-      {targets && (
-        <Card>
-          <div className="text-sm text-muted">Starting targets</div>
-          <div className="tabular mt-1 text-2xl font-semibold">{fmt(targets.kcal)} kcal</div>
-          <div className="tabular text-sm text-muted">
-            Protein {targets.protein} g · Carbs {targets.carbs} g · Fat {targets.fat} g · estimated burn {fmt(tdee)} kcal
+    <div className="safe-top above-keyboard fixed inset-x-0 flex flex-col">
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-lg space-y-6 px-4 pt-4 pb-8">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Welcome to Fuel</h1>
+            <p className="pt-1 text-muted">Tell it about you and it sets your first target.</p>
           </div>
-        </Card>
-      )}
-      <Button className="w-full" disabled={!valid} onClick={() => start()}>Start tracking</Button>
-      <Button variant="ghost" className="w-full" onClick={onRestore}>I already use Fuel: restore my data</Button>
+          <Field label="Your weight (kg)"><NumberInput value={kg} onChange={setKg} placeholder="68.5" /></Field>
+          <BodyFields p={p} set={set} />
+          <GoalFields p={p} set={set} />
+          <Button variant="ghost" className="w-full" onClick={onRestore}>I already use Fuel</Button>
+        </div>
+      </main>
+      <div className="safe-bottom shrink-0 border-t border-line bg-bg px-4 pt-3">
+        <div className="mx-auto max-w-lg pb-3">
+          {targets && (
+            <p className="tabular pb-3 text-center text-sm text-muted">
+              <b className="text-lg text-text">{fmt(targets.kcal)} kcal</b> a day · {targets.protein} g protein
+            </p>
+          )}
+          <Button className="w-full" disabled={!valid} onClick={() => start()}>{valid ? 'Start' : 'Enter your weight to start'}</Button>
+        </div>
+      </div>
     </div>
   )
 }
