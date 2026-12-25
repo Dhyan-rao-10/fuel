@@ -75,7 +75,7 @@ export function Sheet({ title, onClose, children, right, footer, size = 'full', 
   }
 
   return createPortal(
-    <div ref={root} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} className="fixed inset-0 z-40">
+    <div ref={root} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} className="sheet fixed inset-0 z-40">
       <div className="anim-fade absolute inset-0 bg-[var(--shade)]" onClick={onClose} />
       <div className={cx('above-keyboard pointer-events-none absolute inset-x-0 flex flex-col justify-end pt-[calc(env(safe-area-inset-top)+0.5rem)]', 'anim-sheet')}>
         <div className={cx('pointer-events-auto mx-auto flex w-full max-w-lg flex-col overflow-hidden rounded-t-[1.75rem] bg-bg', size === 'full' ? 'h-full' : 'max-h-full')}>

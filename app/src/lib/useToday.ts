@@ -20,3 +20,15 @@ export function useToday(): string {
   }, [])
   return today
 }
+
+/** The time, kept fresh to within a few minutes and whenever the app comes back on screen. */
+export function useNow(): Date {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const tick = () => document.visibilityState === 'visible' && setNow(new Date())
+    const t = setInterval(tick, 5 * 60_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick) }
+  }, [])
+  return now
+}

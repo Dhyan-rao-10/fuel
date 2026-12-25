@@ -14,6 +14,12 @@ export function useSetting<T>(id: string): T | null | undefined {
   }, [id])
 }
 
+/**
+ * iPhones ask before a Home Screen app may use the live camera, every time the app is opened, and
+ * don't let it remember the answer. A photo taken with the iPhone's own camera never asks.
+ */
+export const usePhotoScan = () => useSetting<boolean>(SETTING.photoScan) === true
+
 export function useEntries(date: string): LogEntry[] | undefined {
   return useLiveQuery(
     async () => (await db.entries.where('date').equals(date).toArray())

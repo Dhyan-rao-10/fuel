@@ -40,6 +40,10 @@ describe('usualMeal', () => {
     expect(u.kind).toBe('usual')
     expect(u.items.map((i) => [i.food.id, i.amount.grams])).toEqual([['egg', 40]])
   })
+  it('does not add up foods you swap for each other', () => {
+    const days = [1, 2, 3, 4, 5, 6].flatMap((d) => [log(d, 'paneer'), log(d, d % 2 ? 'pulao' : 'rice')])
+    expect(usualMeal(days, 'breakfast')!.items.map((i) => i.food.id)).toEqual(['paneer', 'rice'])
+  })
   it('falls back to last time when nothing repeats', () => {
     const u = usualMeal([log(1, 'a'), log(2, 'b'), log(3, 'c'), log(3, 'd')], 'breakfast')!
     expect(u).toMatchObject({ kind: 'last', date: '2026-12-03' })

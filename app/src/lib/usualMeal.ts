@@ -13,7 +13,7 @@ export interface UsualMeal {
 const LOOK_BACK = 10
 const MIN_DAYS = 3
 
-/** `entries`: earlier days only. Usual means on at least half of the last 10 days you logged this meal. */
+/** `entries`: earlier days only. Usual means foods you have together on at least half of the last 10 days you logged this meal. */
 export function usualMeal(entries: LogEntry[], meal: Meal): UsualMeal | undefined {
   const byDay = new Map<string, LogEntry[]>()
   for (const e of entries) {
@@ -22,20 +22,27 @@ export function usualMeal(entries: LogEntry[], meal: Meal): UsualMeal | undefine
   }
   const days = [...byDay].sort((a, b) => b[0].localeCompare(a[0])).slice(0, LOOK_BACK)
   if (!days.length) return undefined
-  const seen = new Map<string, { n: number; item: LoggedFood }>()
+  /** Each food's latest amount. */
+  const seen = new Map<string, LoggedFood>()
   for (const [, list] of days) {
-    const today = new Set<string>()
     for (const e of [...list].sort((a, b) => b.createdAt - a.createdAt)) {
       const key = foodKey(e.food)
-      if (today.has(key)) continue
-      today.add(key)
-      const s = seen.get(key)
-      if (s) s.n++
-      else seen.set(key, { n: 1, item: toLogged(e) }) // newest first, so this is last time's amount
+      if (!seen.has(key)) seen.set(key, toLogged(e)) // newest first
     }
   }
-  const usual = [...seen.values()].filter((s) => s.n >= MIN_DAYS && s.n * 2 >= days.length).sort((a, b) => b.n - a.n)
-  if (usual.length) return { kind: 'usual', items: usual.map((s) => s.item) }
+  // Built up one food at a time from days that had all the foods so far, so rice you swap for pulao
+  // on other days doesn't turn into both.
+  const usual: string[] = []
+  let together = days.map(([, list]) => new Set(list.map((e) => foodKey(e.food))))
+  for (;;) {
+    const next = [...seen].filter(([k]) => !usual.includes(k))
+      .map(([k]) => ({ k, n: together.filter((d) => d.has(k)).length }))
+      .reduce((a, b) => (b.n > a.n ? b : a), { k: '', n: 0 })
+    if (next.n < MIN_DAYS || next.n * 2 < together.length) break
+    usual.push(next.k)
+    together = together.filter((d) => d.has(next.k))
+  }
+  if (usual.length) return { kind: 'usual', items: usual.map((k) => seen.get(k)!) }
   const [date, list] = days[0]
   return { kind: 'last', date, items: [...list].sort((a, b) => a.createdAt - b.createdAt).map(toLogged) }
 }

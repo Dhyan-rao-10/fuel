@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Food } from '../db/db'
-import { labelledGrams, mlUnit } from './portions'
+import { labelledGrams, mlUnit, usualPortion } from './portions'
 
 const food = (portions: [string, number][]): Food =>
   ({ id: 'x', name: 'x', source: 'label', per100: {}, portions: portions.map(([label, grams]) => ({ label, grams })) })
@@ -27,4 +27,10 @@ describe('mlUnit', () => {
     expect(mlUnit([{ label: '1 cup', grams: 244 }, { label: '1 glass (250 ml)', grams: 258 }])).toEqual({ label: 'ml', grams: 1.032 })
     expect(mlUnit([{ label: '1 cup', grams: 244 }])).toBeUndefined()
   })
+})
+
+it('starts on a medium one, not a mashed cup', () => {
+  const food: Food = { id: 'b', name: 'Bananas, raw', source: 'usda', per100: {}, portions: [{ label: '1 cup, mashed', grams: 225 }, { label: '1 medium (7" long)', grams: 118 }] }
+  expect(usualPortion(food)?.grams).toBe(118)
+  expect(usualPortion({ ...food, portions: [] })).toBeUndefined()
 })

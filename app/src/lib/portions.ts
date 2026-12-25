@@ -30,3 +30,7 @@ export function mlUnit(portions: Portion[]): Portion | undefined {
   }
   return undefined
 }
+
+/** The amount you'd most likely mean: one medium banana, not a cup of it mashed. */
+export const usualPortion = (food: Food): Portion | undefined =>
+  food.portions.find((p) => /^1 medium\b/i.test(p.label)) ?? food.portions.find((p) => p.grams > 0)

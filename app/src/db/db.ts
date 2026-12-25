@@ -206,6 +206,8 @@ export const SETTING = {
   manualTargets: 'manualTargets',
   /** How Ask AI shows amounts: 'g' (default) or 'serving'. */
   amountUnit: 'amountUnit',
+  /** Scan barcodes from a photo, so iPhone doesn't ask to use the live camera. Kept on this phone. */
+  photoScan: 'local.photoScan',
   server: 'local.server',
   syncState: 'local.sync',
 } as const
