@@ -52,7 +52,7 @@ npm install --prefix worker
 | OpenRouter key | https://openrouter.ai/settings/keys | Optional: one more fallback |
 | Tavily API key | https://app.tavily.com | Recommended: looks up restaurant dishes on the web (free: 1,000 searches a month, no card) |
 
-Free limits change without notice, so none are promised here. The app shows how many AI uses each provider has had today under **Settings → Server, AI and backup**. On free tiers, providers may use your photos and descriptions to improve their models.
+Free limits change without notice, so none are promised here. The app shows how many AI uses each provider has had today under **Settings → AI**. On free tiers, providers may use your photos and descriptions to improve their models.
 
 ## 3. Deploy (once, then a single command for each update)
 
@@ -125,15 +125,19 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 
 1. Open your `workers.dev` address in **Safari** (it must be Safari).
 2. Tap **Share → Add to Home Screen**, then open Fuel from the Home Screen.
-3. Fill in the short setup: weight, height, birth year, sex, activity and goal rate.
-4. Go to **Settings → Server, AI and backup**, paste your APP_TOKEN, leave the server address empty and tap **Save and test**. You should see the AI providers listed and "Backed up …".
+3. Fill in the short setup: weight, height, birth year, sex, activity and goal.
+4. Go to **Settings → Server**, paste your APP_TOKEN, leave the address empty and tap **Save and test**. You should see the AI providers listed and "Backed up …".
 
 ### Check these on the phone
 
-- [ ] Scan 5 packaged products, Indian brands included. Any product Open Food Facts doesn't know offers **Read the label with AI** (or typing the values) instead. That saves it under the barcode, so the next scan is instant.
-- [ ] Log 3 meals by photo and 2 by **Describe** (tap the mic on the keyboard to dictate).
+- [ ] Scan 5 packaged products, Indian brands included. Any product Open Food Facts doesn't know offers **Photograph the label** (or typing it) instead. That saves it under the barcode, so the next scan is instant.
+- [ ] Log 3 meals by photo and 2 by typing in the box on Today (tap the mic on the keyboard to dictate).
 - [ ] Turn on Airplane mode, log something, then turn it off. Settings should say "Backed up" again within a few seconds of the app being open.
-- [ ] **Settings → Export backup file**, then delete the app and add it again. The welcome screen offers **Restore from server** (with your token) or a backup file.
+- [ ] **Settings → Save a backup file**, then delete the app and add it again. The welcome screen offers **Restore from server** (with your token) or a backup file.
+
+### The camera question when you scan
+
+iPhones don't remember the camera permission for Home Screen web apps, so the live scanner asks again each time Fuel has been closed. To stop that, turn on **Settings → Scan with a photo**: the barcode button then opens the iPhone's own camera, which never asks. It takes one more tap per scan.
 
 ## 5. How the AI works, and choosing the best free model
 
@@ -141,15 +145,15 @@ To ship a change later, run `npm run deploy` again from `worker`. The app update
 2. The Worker tries the models in `AI_CHAIN` (in `worker/wrangler.jsonc`) in order. If one fails, the next is tried at once. If one is slow, the next is asked as well after a few seconds and the first good answer wins. One that is overloaded or too slow is put last for 15 minutes, and one that has hit its daily limit is put last until midnight UTC. If the phone's connection drops while waiting, the app asks again by itself.
 3. The model names each food and its portion.
 4. The app looks each food up in its database and uses the database's nutrition when it is close to the AI's guess. When nothing matches, for example paneer butter masala, it keeps the AI's estimate and marks it **AI**.
-5. Every item appears on a review screen before anything is logged. The −25 g / +25 g / ½× / 2× buttons fix portions in one tap.
+5. Every item appears on a review screen before anything is logged. Where the AI is unsure how much there was, **Less** and **More** fix it in one tap.
 6. **Restaurant food.** Say or type the restaurant with the dish, for example "Cali B Mexican paneer rice bowl, regular". The AI keeps that dish whole and names the restaurant. The Worker then searches the web (Tavily) for the restaurant's listed nutrition, and the app uses those numbers, marked **Restaurant**, with a link to where they came from. It never makes numbers up: if nothing is listed, you get the AI's estimate. Each dish is saved in your foods, so the next time it's found instantly and offline. Each lookup is also kept on the server for 30 days, so it uses only one search. Without a `TAVILY_API_KEY` the review screen says the lookup is off and uses the AI's estimate. The AI's own guess can be far off: in testing it guessed 450 kcal for a bowl listed at 792.
 7. The app remembers your corrections. Next time the AI names the same dish, it starts from the food you matched it to (marked "your pick last time"), and offers the grams you logged last time.
 
-**Exact products.** Tap a logged item, then **Scan barcode** (or **Search**) to swap it for the product you actually had, with the same amount. The review screen has the same option for each item. The app then uses that product the next time the AI names the same thing.
+**Exact products.** Tap a logged item, then **Scan the pack** (or **Pick another**) to swap it for the product you actually had, with the same amount. The review screen has the same option for each item. The app then uses that product the next time the AI names the same thing.
 
-**Ask AI.** On the Today screen, tap **Ask AI** and ask something like "How can I get 350 more calories for breakfast?". The AI is given today's log, your targets and the foods you logged most in the last 30 days. Any idea can be checked and logged with one button.
+**Ask AI.** On the Today screen, tap **Ask AI** (or type the question in the box) and ask something like "How can I get 350 more calories for breakfast?". The AI is given today's log, your targets and the foods you logged most in the last 30 days. Any idea can be checked and logged with one button.
 
-**Is the AI working?** Open **Settings → Server, AI and backup** and tap **Test each AI now**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
+**Is the AI working?** Open **Settings → AI** and tap **Test them all**. It sends one tiny request to every provider and shows which answer, how fast, and the latest error for those that don't. Each test uses one request of that provider's free quota.
 
 ### Use your own Claude plan while your laptop is on (optional)
 
