@@ -4,9 +4,9 @@ import { ActionSheet } from '../../components/ActionSheet'
 import { IconChevron, IconMore, IconPlus, IconScale, IconSpark } from '../../components/icons'
 import { SwipeRow } from '../../components/SwipeRow'
 import { Button, Group, IconButton, Input, Row, Screen, Sheet, SwitchRow } from '../../components/ui'
-import { alive, db, MEALS, newId, save, saveMany, softDelete, type DayStatus, type Food, type LogEntry, type Meal } from '../../db/db'
+import { alive, db, MEALS, newId, save, saveMany, type DayStatus, type Food, type LogEntry, type Meal } from '../../db/db'
 import { entryNutrients, totalsOf, useEntries, useTargets } from '../../db/hooks'
-import { copyMeal, deleteWithUndo, saveMealTemplate, snapshot, updateEntry } from '../../lib/actions'
+import { addedTo, copyMeal, countFoods, deleteWithUndo, saveMealTemplate, snapshot, undoAdd, updateEntry } from '../../lib/actions'
 import { remember } from '../../lib/aiMemory'
 import { cx } from '../../lib/cx'
 import { addDays, prettyDay } from '../../lib/dates'
@@ -117,11 +117,15 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
         {!ready ? null : (
           <>
             <section aria-label="What's left" className="pt-1">
-              <p className="tabular"><b className={cx('text-4xl font-bold tracking-tight', remaining < 0 && 'text-warn')}>{fmt(Math.abs(remaining))}</b> <span className="text-lg text-muted">{remaining >= 0 ? 'kcal left' : 'kcal over'}</span></p>
+              <p className="tabular flex flex-wrap items-baseline justify-between gap-x-3">
+                <span><b className={cx('text-4xl font-bold tracking-tight', remaining < 0 && 'text-warn')}>{fmt(Math.abs(remaining))}</b> <span className="text-lg text-muted">{remaining >= 0 ? 'kcal left' : 'kcal over'}</span></span>
+                {t && <span className="text-sm text-muted">Eaten {fmt(eaten)} / {fmt(t.kcal)}</span>}
+              </p>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
                 <div className="h-full rounded-full bg-accent transition-[width] duration-500 ease-ios" style={{ width: `${t ? Math.min(100, (eaten / t.kcal) * 100) : 0}%` }} />
               </div>
-              <button onClick={() => setShowNutrients(true)} className="tabular -mx-2 flex min-h-11 w-[calc(100%+1rem)] flex-wrap items-center justify-between gap-x-3 px-2 text-sm active:opacity-60" aria-label="See the whole day's nutrients">
+              <button onClick={() => setShowNutrients(true)} className="tabular -mx-2 flex min-h-11 w-[calc(100%+1rem)] flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-2 py-2 text-sm active:opacity-60">
+                <span className="sr-only">See the whole day's nutrients.</span>
                 <span>{proteinLeft > 0 ? <><b className="font-semibold text-protein">{proteinLeft} g</b> protein to go</> : <b className="font-semibold text-good">Protein done</b>}</span>
                 <span className="text-muted">Carbs {Math.round(totals.values.carbs)}{t && ` / ${t.carbs}`}</span>
                 <span className="text-muted">Fat {Math.round(totals.values.fat)}{t && ` / ${t.fat}`}</span>
@@ -145,9 +149,7 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
                   const at = Date.now()
                   const rows = items.map((l, i) => ({ id: newId(), date, meal: m.id, food: snapshot(l.food), ...l.amount, aiEstimate: l.ai, createdAt: at + i }))
                   await saveMany<LogEntry>('entries', rows)
-                  toast(`Added ${rows.length} food${rows.length === 1 ? '' : 's'} to ${m.label.toLowerCase()}`, {
-                    label: 'Undo', run: () => void Promise.all(rows.map((r) => softDelete('entries', r.id))),
-                  })
+                  toast(addedTo(countFoods(rows.length), m.id, date), undoAdd(rows.map((r) => r.id)))
                 }}
               />
             ))}
@@ -190,7 +192,7 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
         />
       )}
       {editing && swapping?.how === 'scan' && <ScanSheet onFood={swapFood} onClose={() => setSwapping(null)} />}
-      {editing && swapping?.how === 'search' && <PickFood title="What was it?" onPick={swapFood} onClose={() => setSwapping(null)} />}
+      {editing && swapping?.how === 'search' && <PickFood title="What was it?" grams={Math.round(swapping.grams) || Math.round(editing.grams)} onPick={swapFood} onClose={() => setSwapping(null)} />}
       {asking && <SuggestSheet date={date} meal={asking.meal} question={asking.question} entries={entries ?? []} targets={t} onClose={() => setAsking(null)} />}
       {menu && (
         <ActionSheet
@@ -199,12 +201,13 @@ export function Today({ banner, today }: { banner?: React.ReactNode; today: stri
           actions={[
             ...(isToday ? [{ label: 'Ask AI what to eat', onClick: () => setAsking({ meal: menu }) }] : []),
             { label: `Copy from ${isToday ? 'yesterday' : prettyDay(addDays(date, -1), today)}`, onClick: async () => {
-              const n = await copyMeal(addDays(date, -1), menu, date)
-              toast(n ? `Copied ${n} food${n === 1 ? '' : 's'}` : `No ${labelOf(menu).toLowerCase()} logged that day`)
+              const ids = await copyMeal(addDays(date, -1), menu, date)
+              if (ids.length) toast(addedTo(countFoods(ids.length), menu, date), undoAdd(ids))
+              else toast(`No ${labelOf(menu).toLowerCase()} logged that day`)
             } },
             ...(!isToday && byMeal(menu).length ? [{ label: 'Copy to today', onClick: async () => {
-              const n = await copyMeal(date, menu, today)
-              toast(`Copied ${n} food${n === 1 ? '' : 's'} to today`)
+              const ids = await copyMeal(date, menu, today)
+              toast(`Copied ${countFoods(ids.length)} to today`, undoAdd(ids))
             } }] : []),
             ...(byMeal(menu).length ? [{ label: 'Save as a meal', onClick: () => setNaming(menu) }] : []),
           ]}

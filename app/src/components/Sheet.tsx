@@ -102,7 +102,7 @@ export function Sheet({ title, onClose, children, right, footer, size = 'full', 
           >
             <div className="mx-auto h-1 w-9 rounded-full bg-surface-2" />
             <div className="flex min-h-12 items-center gap-1">
-              <h2 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight">{title}</h2>
+              <h2 className="min-w-0 flex-1 line-clamp-2 text-xl leading-7 font-bold tracking-tight">{title}</h2>
               {right}
               <button onClick={onClose} aria-label={closeLabel} className="-mr-2 flex size-11 shrink-0 items-center justify-center text-muted">
                 <span className="flex size-8 items-center justify-center rounded-full bg-surface"><IconClose /></span>

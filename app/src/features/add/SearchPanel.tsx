@@ -42,14 +42,19 @@ const wordsOf = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((
 /** "2 eggs, dal and rice": a whole meal for the AI, not the name of one food. */
 const isSentence = (q: string) => /[,\n+]|\b(and|with)\b/i.test(q) || q.trim().split(/\s+/).length > 4
 /** "2 bananas", "100 g paneer": the food without its amount. */
-const withoutAmount = (q: string) => q.replace(/^\s*\d+(\.\d+)?\s*(g|gm|grams?|ml|kg)?\s+(of\s+)?/i, '').trim()
+const withoutAmount = (q: string) => {
+  const food = q.replace(/^\s*\d+(\.\d+)?\s*(g|gm|grams?|ml|kg)?\s+(of\s+)?/i, '').trim()
+  return food === q.trim() ? food : food.replace(/([a-z]{2}[^s\W])s$/i, '$1') // "2 eggs" is looking for "egg"
+}
 
 /**
  * Foods to pick from. With no text: your usual foods for the meal, saved meals, favourites and recent
  * foods. With text: foods you've had that match, then everything else.
  */
-export function FoodList({ q, onPick, onLogMeal, onAgain, meal, after }: {
+export function FoodList({ q, onPick, onLogMeal, onAgain, meal, after, grams }: {
   q: string
+  /** Show every food at this weight instead of its usual portion. */
+  grams?: number
   /** `last`: how much of it you had last time, if you have. */
   onPick: (f: Food, last?: Amount) => void
   onLogMeal?: (m: SavedMeal) => void
@@ -91,15 +96,15 @@ export function FoodList({ q, onPick, onLogMeal, onAgain, meal, after }: {
     <FoodRow
       key={foodKey(item.food)}
       food={item.food}
-      grams={item.amount.grams}
-      detail={shownAmount(item.food, item.amount)}
+      grams={grams ?? item.amount.grams}
+      detail={grams ? `${fmt(grams)} g` : shownAmount(item.food, item.amount)}
       onClick={() => onPick(item.food, item.amount)}
       onAdd={onAgain && (() => onAgain(item))}
     />
   )
   const plain = (food: Food) => {
     const item = history?.last.get(foodKey(food))
-    return item && onAgain ? eaten({ ...item, food }) : <FoodRow key={food.id} food={food} onClick={() => onPick(food)} />
+    return item && onAgain ? eaten({ ...item, food }) : <FoodRow key={food.id} food={food} grams={grams} detail={grams ? `${fmt(grams)} g` : undefined} onClick={() => onPick(food)} />
   }
   const mealRow = (m: SavedMeal) => {
     const kcal = m.items.reduce((s, i) => s + (scale(i.food.per100, i.grams).kcal ?? 0), 0)
@@ -150,7 +155,13 @@ export function FoodList({ q, onPick, onLogMeal, onAgain, meal, after }: {
   const foundMeals = (meals ?? []).filter((m) => words.length && words.every((w) => m.name.toLowerCase().includes(w)))
   const shown = new Set(mine.map((l) => foodKey(l.food)))
   const current = found?.q === wanted ? found : null
-  const others = (current ?? found)?.foods.filter((f) => !shown.has(foodKey(f))) ?? []
+  // Two entries that would look exactly the same in the list are shown once.
+  const looks = new Set<string>()
+  const others = ((current ?? found)?.foods ?? []).filter((f) => {
+    const { name, detail } = shownName(f)
+    const look = [name, detail, f.brand, Math.round((f.per100.kcal ?? 0) / 10)].join('|')
+    return !shown.has(foodKey(f)) && !looks.has(look) && looks.add(look)
+  })
 
   return (
     <>
@@ -174,7 +185,7 @@ export function FoodList({ q, onPick, onLogMeal, onAgain, meal, after }: {
 }
 
 /** A search box over the list, for choosing one food. */
-export function SearchPanel({ onPick, autoFocus, action }: { onPick: (f: Food, last?: Amount) => void; autoFocus?: boolean; action?: ReactNode }) {
+export function SearchPanel({ onPick, autoFocus, action, grams }: { grams?: number; onPick: (f: Food, last?: Amount) => void; autoFocus?: boolean; action?: ReactNode }) {
   const [q, setQ] = useState('')
   return (
     <div className="px-4 pb-4">
@@ -185,7 +196,7 @@ export function SearchPanel({ onPick, autoFocus, action }: { onPick: (f: Food, l
         </div>
         {action}
       </div>
-      <FoodList q={q} onPick={onPick} />
+      <FoodList q={q} grams={grams} onPick={onPick} />
     </div>
   )
 }

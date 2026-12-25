@@ -5,9 +5,8 @@ import { MEALS, setSetting, SETTING, type LogEntry, type Meal } from '../../db/d
 import { useSetting } from '../../db/hooks'
 import { aiSuggest, type AiItem, type Suggestions } from '../../lib/api'
 import { fmt } from '../../lib/nutrients'
-import { amountText, answerSummary, dayContext, usualFoods, type AmountUnit } from '../../lib/suggest'
+import { amountText, answerSummary, dayContext, mealIn, usualFoods, type AmountUnit } from '../../lib/suggest'
 import type { Targets } from '../../lib/tdee'
-import { toast } from '../../lib/toast'
 import { AiReview } from '../ai/AiReview'
 
 interface Turn { question: string; answer: Suggestions }
@@ -38,9 +37,12 @@ export function SuggestSheet({ date, meal: initialMeal, question: first, entries
     const question = q.trim()
     if (!question) return
     setAsking(question); setError(null); setText('')
+    // "What should I have for dinner?" is about dinner, whatever the time.
+    const about = mealIn(question) ?? meal
+    setMeal(about)
     ;(document.activeElement as HTMLElement | null)?.blur() // puts the keyboard away so the answer is visible
     try {
-      const context = dayContext({ entries, targets, meal, usual: await usualFoods(date) })
+      const context = dayContext({ entries, targets, meal: about, usual: await usualFoods(date) })
       const answer = await aiSuggest(question, context, before.slice(-3).map((t) => ({ question: t.question, answer: answerSummary(t.answer) })))
       setTurns([...before, { question, answer }])
     } catch (e) {
@@ -138,7 +140,7 @@ export function SuggestSheet({ date, meal: initialMeal, question: first, entries
           date={date}
           meal={meal}
           onClose={() => setPicked(null)}
-          onDone={(n, to) => { toast(`Added ${n} food${n === 1 ? '' : 's'} to ${MEALS.find((m) => m.id === to)!.label.toLowerCase()}`); onClose() }}
+          onDone={onClose}
         />
       )}
     </>

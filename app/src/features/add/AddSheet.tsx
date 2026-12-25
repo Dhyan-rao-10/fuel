@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IconBarcode, IconCamera, IconClose, IconPhotos, IconSend } from '../../components/icons'
-import { ErrorNote, IconButton, PillSelect, Sheet, Skeleton, Spinner } from '../../components/ui'
-import { MEALS, softDelete, type Food, type Meal, type SavedMeal } from '../../db/db'
+import { Button, ErrorNote, IconButton, PillSelect, Sheet, Skeleton, Spinner } from '../../components/ui'
+import { MEALS, type Food, type Meal, type SavedMeal } from '../../db/db'
 import { usePhotoScan } from '../../db/hooks'
-import { logFood, logSavedMeal, type Amount } from '../../lib/actions'
+import { addedTo, logFood, logSavedMeal, undoAdd, type Amount } from '../../lib/actions'
 import { aiMealFromPhoto, aiMealFromText, type AiMeal } from '../../lib/api'
+import { dayKey, onDay } from '../../lib/dates'
 import { loadDraft, saveDraft } from '../../lib/draft'
 import { shortName } from '../../lib/names'
 import { toast } from '../../lib/toast'
@@ -68,14 +69,15 @@ export function AddSheet({ date, meal: initialMeal, start = { how: 'type' }, onA
 
   const putKeyboardAway = () => (document.activeElement as HTMLElement | null)?.blur()
   const label = MEALS.find((m) => m.id === meal)!.label
-  const addedToast = (what: string, id?: string) => toast(`Added ${what}`, id ? {
-    label: 'Undo', run: () => { void softDelete('entries', id); setAdded((n) => n - 1) },
-  } : undefined)
+  const isToday = date === dayKey()
+  const addedToast = (what: string, ids: string[]) => {
+    setAdded((n) => n + ids.length)
+    toast(addedTo(what, meal, date), undoAdd(ids, () => setAdded((n) => n - ids.length)))
+  }
 
   const add = async (food: Food, amount: Amount, ai: boolean) => {
     const e = await logFood(date, meal, food, amount, ai)
-    setAdded((n) => n + 1)
-    addedToast(`${shortName(food)} to ${label.toLowerCase()}`, e.id)
+    addedToast(shortName(food), [e.id])
   }
 
   const send = async () => {
@@ -102,7 +104,7 @@ export function AddSheet({ date, meal: initialMeal, start = { how: 'type' }, onA
   return (
     <>
       {start.how !== 'scan' && <Sheet
-        title="Add food"
+        title={isToday ? 'Add food' : `Add food ${onDay(date)}`}
         onClose={onClose}
         closeLabel={added ? 'Done' : 'Close'}
         right={added > 0 && <button onClick={onClose} className="min-h-11 px-3 text-lg font-semibold text-accent">Done</button>}
@@ -118,16 +120,18 @@ export function AddSheet({ date, meal: initialMeal, start = { how: 'type' }, onA
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }}
               enterKeyHint="send"
               aria-label="What did you eat?"
-              placeholder={photo.preview ? 'Add weights if you know them' : 'What did you eat?'}
+              placeholder={photo.preview ? 'Add amounts if you know them' : 'What did you eat?'}
               className="block w-full resize-none bg-transparent px-3 py-2 outline-none"
             />
             <div className="flex items-center gap-1">
               <PillSelect className="mr-auto bg-bg" label="Meal" value={meal} onChange={setMeal} options={MEALS.map((m) => ({ value: m.id, label: m.label }))} />
-              <IconButton label="Scan a barcode" disabled={busy} onClick={() => { putKeyboardAway(); if (photoScan) barcode.current?.click(); else setScanning({}) }}><IconBarcode /></IconButton>
+              {!photo.preview && <IconButton label="Scan a barcode" disabled={busy} onClick={() => { putKeyboardAway(); if (photoScan) barcode.current?.click(); else setScanning({}) }}><IconBarcode /></IconButton>}
               <IconButton label="Take a photo" disabled={busy} onClick={() => camera.current?.click()}><IconCamera /></IconButton>
-              <IconButton label="Work out the calories" tone="solid" disabled={busy || (photo.preview ? !photo.image : !text.trim())} onClick={() => void send()}>
+              {photo.preview ? (
+                <Button className="min-h-11 rounded-full px-5 text-base" disabled={busy || !photo.image} onClick={() => void send()}>{busy ? <Spinner /> : 'Work it out'}</Button>
+              ) : <IconButton label="Work out the calories" tone="solid" disabled={busy || !text.trim()} onClick={() => void send()}>
                 {busy ? <Spinner /> : <IconSend />}
-              </IconButton>
+              </IconButton>}
             </div>
           </div>
         }
@@ -157,9 +161,7 @@ export function AddSheet({ date, meal: initialMeal, start = { how: 'type' }, onA
                 if (loggingMeal.current) return
                 loggingMeal.current = true
                 try {
-                  await logSavedMeal(m, date, meal)
-                  setAdded((n) => n + m.items.length)
-                  addedToast(m.name)
+                  addedToast(m.name, await logSavedMeal(m, date, meal))
                 } finally { setTimeout(() => (loggingMeal.current = false), 500) }
               }}
               after={
@@ -213,9 +215,8 @@ export function AddSheet({ date, meal: initialMeal, start = { how: 'type' }, onA
           date={date}
           meal={meal}
           onClose={() => setResult(null)}
-          onDone={(n, to) => {
+          onDone={() => {
             write(''); photo.reset()
-            toast(`Added ${n} food${n === 1 ? '' : 's'} to ${MEALS.find((m) => m.id === to)!.label.toLowerCase()}`)
             onClose()
           }}
         />

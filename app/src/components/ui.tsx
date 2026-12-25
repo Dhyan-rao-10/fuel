@@ -8,7 +8,9 @@ export { Sheet } from './Sheet'
 export function Screen({ children, dock }: { children: ReactNode; dock?: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <main className="safe-top min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* Outside the part that scrolls, so nothing slides up behind the clock. */}
+      <div className="safe-top shrink-0" />
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-lg px-4 pb-8">{children}</div>
       </main>
       {dock}
@@ -38,13 +40,15 @@ export function Group({ title, note, children, className }: { title?: ReactNode;
 }
 
 /** A row inside a Group: a name, an optional line under it, and a value or arrow on the right. */
-export function Row({ title, detail, value, onClick, danger, icon }: {
+export function Row({ title, detail, value, onClick, danger, icon, opens = true }: {
   title: ReactNode
   detail?: ReactNode
   value?: ReactNode
   onClick?: () => void
   danger?: boolean
   icon?: ReactNode
+  /** false when tapping does the thing at once instead of opening something. */
+  opens?: boolean
 }) {
   const inner = (
     <>
@@ -54,7 +58,7 @@ export function Row({ title, detail, value, onClick, danger, icon }: {
         {detail && <span className="block text-xs text-muted">{detail}</span>}
       </span>
       {value != null && <span className="tabular shrink-0 text-muted">{value}</span>}
-      {onClick && !danger && <span className="-mr-1 shrink-0 text-muted"><IconChevron small /></span>}
+      {onClick && opens && !danger && <span className="-mr-1 shrink-0 text-muted"><IconChevron small /></span>}
     </>
   )
   const cls = 'flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left'

@@ -34,6 +34,12 @@ export function prettyDay(key: string, today = dayKey()): string {
   return parseDay(key).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
+/** For the end of a sentence: "today", "yesterday", "on Tue, 22 Dec". */
+export function onDay(key: string, today = dayKey()): string {
+  const day = prettyDay(key, today)
+  return /\d/.test(day) ? `on ${day}` : day.toLowerCase()
+}
+
 export function shortDay(key: string): string {
   return parseDay(key).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }

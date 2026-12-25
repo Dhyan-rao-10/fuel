@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import type { LogEntry } from '../db/db'
-import { amountText, dayContext } from './suggest'
+import { amountText, dayContext, mealIn } from './suggest'
 
 const entry = (meal: LogEntry['meal'], name: string, kcal: number, deleted?: 1): LogEntry => ({
   id: name, date: '2026-12-16', meal, grams: 100, qty: 1, portionLabel: '2 eggs (100 g)', createdAt: 0, updatedAt: 0, deleted,
@@ -26,4 +26,11 @@ describe('asking what to eat', () => {
     expect([amountText(idli, 'g'), amountText(idli, 'serving')]).toEqual(['120 g', '3 pieces'])
     expect(amountText({ ...idli, grams: 0 }, 'g')).toBe('3 pieces')
   })
+})
+
+it('knows which meal a question is about', () => {
+  expect(mealIn('What should I have for dinner?')).toBe('dinner')
+  expect(mealIn('a snack with protein')).toBe('snacks')
+  expect(mealIn('lunch or dinner?')).toBeUndefined()
+  expect(mealIn('what should I eat')).toBeUndefined()
 })

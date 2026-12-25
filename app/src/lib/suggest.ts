@@ -43,6 +43,12 @@ export function dayContext({ entries, targets, meal, usual, now = new Date() }: 
   return lines.join('\n').slice(0, 8000)
 }
 
+/** The one meal a question names, if it names just one. */
+export function mealIn(question: string): Meal | undefined {
+  const named = MEALS.filter((m) => new RegExp(`\\b${m.label.replace(/s$/i, '')}s?\\b`, 'i').test(question))
+  return named.length === 1 ? named[0].id : undefined
+}
+
 export type AmountUnit = 'g' | 'serving'
 
 /** "120 g" or "3 pieces". Falls back to the serving when the AI gave no weight. */

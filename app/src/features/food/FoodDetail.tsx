@@ -41,7 +41,9 @@ export function FoodDetail({ food, initial, meal, onMealChange, submitLabel = 'A
   }, [food])
 
   const initialPortion = initial
-    ? portions.find((p) => p.label === initial.portionLabel) ?? (food.source === 'quick' ? portions[0] : GRAM)
+    ? portions.find((p) => p.label === initial.portionLabel)
+      // Kept from the AI as "1 katori (150 g)": the same portion, with its weight in the name.
+      ?? portions.find((p) => p !== GRAM && initial.portionLabel === `${p.label} (${fmt(p.grams)} g)`) ?? (food.source === 'quick' ? portions[0] : GRAM)
     : portions.find((p) => p.label === usualPortion(food)?.label) ?? portions[0]
   const [portionIdx, setPortionIdx] = useState(portions.indexOf(initialPortion))
   const portion = portions[portionIdx] ?? GRAM

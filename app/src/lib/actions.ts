@@ -1,9 +1,9 @@
 import {
-  alive, db, getSetting, newId, restoreDeleted, save, saveMany, setSetting, SETTING, softDelete,
+  alive, db, getSetting, MEALS, newId, restoreDeleted, save, saveMany, setSetting, SETTING, softDelete,
   type Checkin, type Favorite, type Food, type LogEntry, type Meal, type SavedMeal, type SyncedTable, type WeightEntry,
 } from '../db/db'
 import { loggedIntake, type StoredProfile } from '../db/hooks'
-import { addDays, dayKey, daysBetween } from './dates'
+import { addDays, dayKey, daysBetween, onDay } from './dates'
 import { computeTargets, initialTdee, weeklyCheckin, type CheckinResult } from './tdee'
 import { toast } from './toast'
 import { computeTrend } from './trend'
@@ -55,10 +55,9 @@ export async function deleteWithUndo(table: SyncedTable, id: string, name: strin
 export async function copyMeal(fromDate: string, fromMeal: Meal, toDate: string, toMeal: Meal = fromMeal) {
   const src = (await db.entries.where('date').equals(fromDate).toArray()).filter((e) => alive(e) && e.meal === fromMeal)
   const now = Date.now()
-  await saveMany<LogEntry>('entries', src.map((e, i) => ({
-    ...e, id: newId(), date: toDate, meal: toMeal, createdAt: now + i, deleted: undefined,
-  })))
-  return src.length
+  const copies = src.map((e, i) => ({ ...e, id: newId(), date: toDate, meal: toMeal, createdAt: now + i, deleted: undefined }))
+  await saveMany<LogEntry>('entries', copies)
+  return copies.map((e) => e.id)
 }
 
 export async function saveMealTemplate(name: string, entries: LogEntry[]) {
@@ -70,10 +69,23 @@ export async function saveMealTemplate(name: string, entries: LogEntry[]) {
 
 export async function logSavedMeal(meal: SavedMeal, date: string, to: Meal) {
   const now = Date.now()
-  await saveMany<LogEntry>('entries', meal.items.map((it, i) => ({
+  const entries = meal.items.map((it, i) => ({
     id: newId(), date, meal: to, food: it.food, grams: it.grams, portionLabel: it.portionLabel, qty: it.qty, createdAt: now + i,
-  })))
+  }))
+  await saveMany<LogEntry>('entries', entries)
+  return entries.map((e) => e.id)
 }
+
+/** The Undo button for foods just added. */
+export const undoAdd = (ids: string[], then?: () => void) => ({
+  label: 'Undo', run: () => { void Promise.all(ids.map((id) => softDelete('entries', id))); then?.() },
+})
+
+/** "Added 2 foods to dinner yesterday". The day is only named when it isn't today. */
+export const addedTo = (what: string, meal: Meal, date: string) =>
+  `Added ${what} to ${MEALS.find((m) => m.id === meal)!.label.toLowerCase()}${date === dayKey() ? '' : ` ${onDay(date)}`}`
+
+export const countFoods = (n: number) => `${n} food${n === 1 ? '' : 's'}`
 
 export async function toggleFavorite(food: Food) {
   const existing = await db.favorites.get(food.id)

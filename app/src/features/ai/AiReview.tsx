@@ -5,7 +5,7 @@ import { SwipeRow } from '../../components/SwipeRow'
 import { Button, PillSelect, Segmented, Sheet, Skeleton, Spinner } from '../../components/ui'
 import { cx } from '../../lib/cx'
 import { MEALS, newId, saveMany, type CustomFood, type Food, type LogEntry, type Meal } from '../../db/db'
-import { describeAmount, snapshot, type Amount } from '../../lib/actions'
+import { addedTo, countFoods, undoAdd, describeAmount, snapshot, type Amount } from '../../lib/actions'
 import { loadMemory, recall, remember } from '../../lib/aiMemory'
 import { lookupDish, type AiItem, type AiMeal } from '../../lib/api'
 import { bestMatch } from '../../lib/foodIndex'
@@ -98,7 +98,7 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
   suggested?: boolean
   date: string
   meal: Meal
-  onDone: (count: number, meal: Meal) => void
+  onDone: () => void
   onClose: () => void
 }) {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -159,6 +159,7 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
   const logAll = async () => {
     if (busy) return
     setBusy(true)
+    let ids: string[]
     try {
       const foods: CustomFood[] = []
       const now = timestamp()
@@ -178,6 +179,7 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
         }
       })
       if (foods.length) await saveMany<CustomFood>('foods', foods)
+      ids = entries.map((e) => e.id)
       await saveMany<LogEntry>('entries', entries) // all or nothing, so trying again can't log half a meal twice
     } catch {
       setBusy(false)
@@ -188,7 +190,8 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
     await remember(included.filter((r) => !r.own).map((r) => ({
       names: [r.ai.name, r.ai.search], food: r.match, useAi: r.use === 'ai' && r.match != null, grams: r.grams,
     }))).catch(() => {})
-    onDone(included.length, meal)
+    toast(addedTo(countFoods(included.length), meal, date), undoAdd(ids))
+    onDone()
   }
 
   const remove = (i: number) => {
@@ -214,9 +217,11 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
         footer={rows && rows.length > 0 && (
           <div className="space-y-3">
             {included.length > 0 && <LeftAfter date={date} kcal={total} protein={protein} />}
-            <Button className="w-full" disabled={!included.length || busy} onClick={() => logAll()}>
-              {looking && <Spinner />} Add {included.length} food{included.length === 1 ? '' : 's'}
+            {/* Adding now would save the AI's guess for a dish whose real numbers are on their way. */}
+            <Button className="w-full" disabled={!included.length || busy || looking} onClick={() => logAll()}>
+              {looking ? <><Spinner /> Checking the menu…</> : `Add ${countFoods(included.length)}`}
             </Button>
+            {looking && <Button variant="ghost" className="w-full" disabled={busy} onClick={() => logAll()}>Don't wait, use the AI's guess</Button>}
           </div>
         )}
       >
@@ -260,7 +265,7 @@ export function AiReview({ result, date, meal: initialMeal, suggested, onDone, o
           }}
         />
       )}
-      {picking != null && <PickFood title="What was it?" onClose={() => setPicking(null)} onPick={(f) => setMatch(picking, f)} />}
+      {picking != null && <PickFood title="What was it?" grams={rows?.[picking]?.grams} onClose={() => setPicking(null)} onPick={(f) => setMatch(picking, f)} />}
       {scanning != null && <ScanSheet onClose={() => setScanning(null)} onFood={(f) => setMatch(scanning, f)} />}
       {missing === true && <PickFood title="What's missing?" onClose={() => setMissing(null)} onPick={(food, last) => setMissing({ food, last })} />}
       {missing && missing !== true && (
@@ -368,7 +373,7 @@ function ItemEditor({ row: r, onUse, ...p }: {
             ]}
           />
           <p className="pt-2 text-xs text-muted">
-            {r.ai.given ? 'You gave the calories for this one.' : `The AI saw ${r.ai.qty} ${r.ai.unit}, ${fmt(r.ai.grams)} g, ${fmt(r.ai.kcal)} kcal.`}
+            {r.ai.given ? 'You gave the calories for this one.' : `The AI's guess was ${r.ai.qty} ${r.ai.unit}, ${fmt(r.ai.grams)} g, ${fmt(r.ai.kcal)} kcal.`}
             {r.remembered && r.use === 'db' && ' You picked this food last time.'}
             {r.web?.status === 'found' && r.use === 'db' && r.match?.source === 'web' && (
               <>

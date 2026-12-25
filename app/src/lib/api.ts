@@ -61,6 +61,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 
 // ---------- AI ----------
 
+const offline = () => navigator.onLine === false
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
@@ -69,13 +70,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * once the app is back on screen and online.
  */
 export async function aiRequest<T>(path: string, json: unknown, retries = 2): Promise<T> {
+  if (offline()) throw new ConnectionError() // no point waiting for a signal that was never there
   for (let attempt = 0; ; attempt++) {
     try {
       return await api<T>(path, { method: 'POST', json, signal: AbortSignal.timeout(60_000) })
     } catch (e) {
       if (!(e instanceof ConnectionError) || attempt >= retries) throw e
       await sleep(500 * (attempt + 1))
-      for (let i = 0; i < 20 && (navigator.onLine === false || globalThis.document?.hidden); i++) await sleep(500)
+      for (let i = 0; i < 20 && (offline() || globalThis.document?.hidden); i++) await sleep(500)
     }
   }
 }

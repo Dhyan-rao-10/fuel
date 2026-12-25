@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, NumberInput, Sheet } from '../../components/ui'
 import { useTrend, useWeights } from '../../db/hooks'
 import { deleteWithUndo, logWeight } from '../../lib/actions'
-import { dayKey, prettyDay, weighInStreak } from '../../lib/dates'
+import { dayKey, onDay, prettyDay, weighInStreak } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
 import { trendOn, weightProblem } from '../../lib/trend'
 
@@ -71,7 +71,7 @@ function Weigh({ day, weights, onClose }: { day: string; weights: { date: string
           <span className="text-lg text-muted">kg</span>
         </div>
         <p className={problem ? 'pt-3 text-center text-sm text-warn' : 'pt-3 text-center text-sm text-muted'} role={problem ? 'alert' : undefined}>
-          {problem ?? (before ? `${fmt(before.kg, 1)} kg ${prettyDay(before.date).toLowerCase().replace(/^\w+ \d.*/, () => `on ${prettyDay(before.date)}`)}${streak > 1 ? ` · ${streak} days in a row` : ''}` : 'Best after waking up, before you eat.')}
+          {problem ?? (before ? `${fmt(before.kg, 1)} kg ${onDay(before.date)}${streak > 1 ? ` · ${streak} days in a row` : ''}` : 'Best after waking up, before you eat.')}
         </p>
         <button type="submit" hidden />
       </form>
