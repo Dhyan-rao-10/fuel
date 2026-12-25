@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { Card, Segmented, Sheet } from '../../components/ui'
+import { Empty, Segmented, Sheet } from '../../components/ui'
 import { alive, db, SETTING, type LogEntry } from '../../db/db'
 import { loggedIntake, totalsOf, useSetting, useTargets, type StoredProfile } from '../../db/hooks'
 import { addDays, prettyDay } from '../../lib/dates'
-import { averageDay, fmt, fmtAuto, MICROS, NUTRIENT_INFO, type NutrientKey } from '../../lib/nutrients'
+import { averageDay, fmtAuto, MICROS, NUTRIENT_INFO, type NutrientKey } from '../../lib/nutrients'
 
 /** Day's fibre, vitamins and minerals against approximate ICMR-NIN 2020 daily targets. */
 export function NutrientsSheet({ date, entries, onClose }: { date: string; entries: LogEntry[]; onClose: () => void }) {
@@ -29,14 +29,11 @@ export function NutrientsSheet({ date, entries, onClose }: { date: string; entri
   }
 
   return (
-    <Sheet title="Nutrients" onClose={onClose}>
-      <div className="space-y-3 p-4">
+    <Sheet title="Vitamins and minerals" onClose={onClose}>
+      <div className="px-4 pt-1 pb-4">
         <Segmented value={view} onChange={setView} options={[{ value: 'day', label: prettyDay(date) }, { value: 'week', label: '7-day average' }]} />
-        <p className="text-sm text-muted">
-          {view === 'week' && (week?.length ? `Averaged over ${week.length} full day${week.length === 1 ? '' : 's'}. ` : 'No fully logged days in this week yet. ')}
-          Targets are approximate adult values based on ICMR-NIN 2020. Numbers are a minimum when some foods have no data for a nutrient.
-        </p>
-        <Card className="divide-y divide-line py-1">
+        {view === 'week' && <p className="pt-3 text-sm text-muted">{week?.length ? `Average of ${week.length} full day${week.length === 1 ? '' : 's'}.` : ''}</p>}
+        {(view === 'day' ? !entries.length : week && !week.length) ? <Empty>{view === 'day' ? 'Nothing logged yet.' : 'No full days logged this week.'}</Empty> : <div className="divide-y divide-line">
           {MICROS.map((k) => {
             const v = totals.values[k]
             const g = goalFor(k)
@@ -44,13 +41,14 @@ export function NutrientsSheet({ date, entries, onClose }: { date: string; entri
             const missing = totals.missing[k]
             const color = !g ? 'var(--muted)'
               : g.kind === 'limit' ? (pct > 100 ? 'var(--bad)' : 'var(--good)')
-              : pct >= 100 ? 'var(--good)' : pct >= 50 ? 'var(--carbs)' : 'var(--muted)'
+              : pct >= 100 ? 'var(--good)' : 'var(--accent)'
             return (
               <div key={k} className="py-2.5">
-                <div className="flex items-baseline justify-between text-sm">
+                <div className="flex items-baseline justify-between gap-3">
                   <span>{NUTRIENT_INFO[k].label}</span>
-                  <span className="tabular">
-                    {fmtAuto(v)}{missing > 0 && '+'} {g && <span className="text-muted">/ {fmtAuto(g.value)}</span>} {NUTRIENT_INFO[k].unit}
+                  <span className="tabular shrink-0 text-sm">
+                    {fmtAuto(v)}{missing > 0 && '+'}{' '}
+                    <span className="text-muted">{g && (g.kind === 'limit' ? `of max ${fmtAuto(g.value)} ` : `of ${fmtAuto(g.value)} `)}{NUTRIENT_INFO[k].unit}</span>
                   </span>
                 </div>
                 {g && (
@@ -58,13 +56,11 @@ export function NutrientsSheet({ date, entries, onClose }: { date: string; entri
                     <div className="h-full rounded-full" style={{ width: `${Math.min(100, pct)}%`, background: color }} />
                   </div>
                 )}
-                {missing > 0 && totals.count > 0 && (
-                  <div className="mt-1 text-xs text-muted">No data for {missing} of {totals.count} foods{g?.kind === 'limit' ? '' : ` · ${fmt(pct)}% so far`}</div>
-                )}
               </div>
             )
           })}
-        </Card>
+        </div>}
+        <p className="pt-4 text-xs text-muted">Goals are approximate, for adults in India (ICMR-NIN 2020). A + means some foods don't list that nutrient, so the real number is higher.</p>
       </div>
     </Sheet>
   )
