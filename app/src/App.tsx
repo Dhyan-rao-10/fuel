@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { IconBook, IconChart, IconGear, IconToday } from './components/icons'
 import { Toaster } from './components/toast'
 import { toast } from './lib/toast'
-import { Button, Card, ErrorNote, Field, Input, Spinner } from './components/ui'
+import { Button, ErrorNote, Field, Input, Spinner } from './components/ui'
 import { cx } from './lib/cx'
 import { setSetting, SETTING } from './db/db'
 import { useSetting, type StoredProfile } from './db/hooks'
@@ -24,7 +24,7 @@ type Tab = 'today' | 'progress' | 'library' | 'settings'
 const TABS: { id: Tab; label: string; icon: () => React.ReactNode }[] = [
   { id: 'today', label: 'Today', icon: IconToday },
   { id: 'progress', label: 'Progress', icon: IconChart },
-  { id: 'library', label: 'Library', icon: IconBook },
+  { id: 'library', label: 'Foods', icon: IconBook },
   { id: 'settings', label: 'Settings', icon: IconGear },
 ]
 
@@ -60,45 +60,35 @@ export default function App() {
   }
 
   const banner = checkin?.ran && checkin.result ? (
-    <Card className="border border-accent/30 bg-accent-soft">
-      <div className="flex items-start gap-3">
-        <div className="flex-1 text-sm">
-          <div className="font-semibold">Weekly check-in</div>
-          <div className="text-muted">
-            Your estimated burn moved {fmt(checkin.prevTdee)} → <b className="text-text">{fmt(checkin.result.tdee)} kcal</b>,
-            based on {checkin.result.loggedDays} logged days. Targets are updated.
-          </div>
-        </div>
-        <button className="text-sm text-accent" onClick={() => setCheckin(null)}>OK</button>
-      </div>
-    </Card>
+    <div className="mt-3 flex items-center gap-2 rounded-2xl bg-accent-soft py-2 pr-2 pl-4">
+      <p className="flex-1 text-sm">
+        <b className="font-semibold">Your target is updated.</b> You burn about {fmt(checkin.result.tdee)} kcal a day{checkin.prevTdee && Math.round(checkin.prevTdee) !== Math.round(checkin.result.tdee) ? `, was ${fmt(checkin.prevTdee)}` : ''}.
+      </p>
+      <button className="min-h-11 px-3 font-semibold text-accent" onClick={() => setCheckin(null)}>OK</button>
+    </div>
   ) : undefined
 
   return (
     <div className="flex h-full flex-col">
-      <main className="safe-top flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-lg">
-          {tab === 'today' && <Today banner={banner} today={today} />}
-          {tab === 'progress' && (
-            <Suspense fallback={<div className="flex justify-center py-16"><Spinner className="text-muted" /></div>}>
-              <Progress key={today} />
-            </Suspense>
-          )}
-          {tab === 'library' && <Library />}
-          {tab === 'settings' && <Settings />}
-        </div>
-      </main>
-      <nav className="safe-bottom border-t border-line bg-bg/95 backdrop-blur">
+      {tab === 'today' && <Today banner={banner} today={today} />}
+      {tab === 'progress' && (
+        <Suspense fallback={<div className="flex flex-1 items-center justify-center text-muted"><Spinner /></div>}>
+          <Progress key={today} />
+        </Suspense>
+      )}
+      {tab === 'library' && <Library />}
+      {tab === 'settings' && <Settings />}
+      <nav className="safe-bottom shrink-0 border-t border-line bg-bg">
         <div className="mx-auto grid max-w-lg grid-cols-4">
           {TABS.map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
               aria-current={tab === t.id ? 'page' : undefined}
-              className={cx('flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px]', tab === t.id ? 'text-accent' : 'text-muted')}
+              className={cx('flex min-h-13 flex-col items-center justify-center gap-0.5 pt-1.5 text-xs', tab === t.id ? 'font-medium text-accent' : 'text-muted')}
             >
               <t.icon />
-              {t.label}
+              <span className="max-w-full truncate px-0.5">{t.label}</span>
             </button>
           ))}
         </div>
@@ -126,21 +116,23 @@ function Restore({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="safe-top mx-auto max-w-lg space-y-4 px-4 py-6">
-      <h1 className="text-2xl font-semibold">Restore your data</h1>
-      <Field label="App token"><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} /></Field>
-      <Field label="Server address (optional)" hint="Only needed if this app isn't opened from your Worker's address.">
-        <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} inputMode="url" />
-      </Field>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <Button className="w-full" onClick={() => restore()} disabled={!token.trim() || busy}>{busy ? <Spinner /> : 'Restore from server'}</Button>
-      <Button variant="secondary" className="w-full" onClick={() => fileRef.current?.click()}>Restore from a backup file</Button>
-      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async (e) => {
-        const f = e.target.files?.[0]
-        if (!f) return
-        try { toast(`Restored ${await importAll(f)} records`) } catch (err) { setError(err instanceof Error ? err.message : 'Restore failed') }
-      }} />
-      <Button variant="ghost" className="w-full" onClick={onBack}>Back</Button>
+    <div className="safe-top above-keyboard fixed inset-x-0 overflow-y-auto">
+      <div className="mx-auto max-w-lg space-y-4 px-4 pt-4 pb-8">
+        <h1 className="text-2xl font-bold tracking-tight">Get your data back</h1>
+        <Field label="App token"><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} /></Field>
+        <Field label="Server address (optional)" hint="Leave empty if you open Fuel from that address.">
+          <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} inputMode="url" autoCapitalize="none" />
+        </Field>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <Button className="w-full" onClick={() => restore()} disabled={!token.trim() || busy}>{busy ? <Spinner /> : 'Restore from server'}</Button>
+        <Button variant="secondary" className="w-full" onClick={() => fileRef.current?.click()}>Restore from a backup file</Button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Backup file" onChange={async (e) => {
+          const f = e.target.files?.[0]
+          if (!f) return
+          try { toast(`Restored ${await importAll(f)} records`) } catch (err) { setError(err instanceof Error ? err.message : "Couldn't restore that file") }
+        }} />
+        <Button variant="ghost" className="w-full" onClick={onBack}>Back</Button>
+      </div>
     </div>
   )
 }

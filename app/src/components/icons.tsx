@@ -26,12 +26,6 @@ export const IconBarcode = () => (
 export const IconCamera = () => (
   <svg {...base}><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
 )
-export const IconText = () => (
-  <svg {...base}><path d="M4 6h16M4 11h16M4 16h10" /></svg>
-)
-export const IconBolt = () => (
-  <svg {...base}><path d="M13 3L5 14h6l-1 7 8-11h-6z" /></svg>
-)
 export const IconSpark = () => (
   <svg {...base}><path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 16v4M17 18h4" /></svg>
 )

@@ -206,7 +206,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           key={o.value}
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cx('min-h-10 min-w-0 flex-1 truncate rounded-[0.6rem] px-1.5 text-sm font-medium whitespace-nowrap transition', value === o.value ? 'bg-seg shadow-sm' : 'text-muted')}
+          className={cx('min-h-10 min-w-fit flex-1 rounded-[0.6rem] px-1.5 text-sm font-medium whitespace-nowrap transition', value === o.value ? 'bg-seg shadow-sm' : 'text-muted')}
         >
           {o.label}
         </button>
@@ -231,7 +231,6 @@ export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>
   return <input {...p} className={cx('min-h-12 min-w-0 rounded-xl border border-line bg-bg px-3 outline-none focus:border-accent', !hasWidth && 'w-full', hasWidth && 'shrink-0', className)} />
 }
 
-/** Number input that keeps an editable string but reports numbers. */
 /**
  * Keeps the text you type ("60.", "0.0") and reports the number underneath; only replaces the text
  * when the value is changed from outside (e.g. a portion switch recalculates the grams).
@@ -270,25 +269,6 @@ export function NumberInput({ value, onChange, className, ...p }: Omit<InputHTML
   )
 }
 
-export function MacroBar({ label, value, target, color, unit = 'g' }: { label: string; value: number; target?: number; color: string; unit?: string }) {
-  const pct = target ? Math.min(100, (value / target) * 100) : 0
-  return (
-    <div className="min-w-0 flex-1">
-      {/* Label above the numbers: side by side, "Protein 53 / 120g" didn't fit a third of a phone screen. */}
-      <div className="text-xs text-muted">{label}</div>
-      <div className="tabular truncate text-sm">
-        <b className="font-semibold" style={target == null ? { color } : undefined}>{Math.round(value)}</b>
-        {target ? <span className="text-muted"> / {Math.round(target)}{unit}</span> : unit}
-      </div>
-      {target != null && (
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-          <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: color }} />
-        </div>
-      )}
-    </div>
-  )
-}
-
 export function Spinner({ className }: { className?: string }) {
   return <span className={cx('inline-block size-5 animate-spin rounded-full border-2 border-current border-t-transparent', className)} />
 }
@@ -299,44 +279,4 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-2xl bg-surface p-4 text-sm text-bad">{children}</p>
-}
-
-// Used by screens that haven't been redesigned yet.
-export function SourceTag({ source }: { source: string }) {
-  const map: Record<string, string> = {
-    indb: 'Indian DB', usda: 'USDA', off: 'Barcode', custom: 'Mine', label: 'Label', recipe: 'Recipe', ai: 'AI estimate', quick: 'Quick add', web: 'Restaurant', home: 'Home recipe',
-  }
-  return <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{map[source] ?? source}</span>
-}
-
-/**
- * One-tap amount fixes (−25 g, +25 g, ½×, 2×), because portion size is where most logging error
- * comes from and typing exact numbers on a phone is slow. `step` is 25 for grams, ½ for servings.
- */
-/** `grams`: the amount is a measure (g, or `unit` such as ml), so steps are ±25 instead of ±½ portion. */
-export function QuickAdjust({ value, onChange, grams, unit = 'g' }: { value: number | undefined; onChange: (v: number) => void; grams: boolean; unit?: string }) {
-  const step = grams ? 25 : 0.5
-  const round = (v: number) => Math.max(0, grams ? Math.round(v) : Math.round(v * 4) / 4)
-  const v = value ?? 0
-  const chips: [string, number][] = [
-    [grams ? `−25 ${unit}` : '−½', v - step],
-    [grams ? `+25 ${unit}` : '+½', v + step],
-    ['½×', v / 2],
-    ['2×', v * 2],
-  ]
-  return (
-    <div className="flex gap-1.5">
-      {chips.map(([label, next]) => (
-        <button
-          key={label}
-          type="button"
-          disabled={round(next) <= 0}
-          onClick={() => onChange(round(next))}
-          className="tabular h-8 flex-1 rounded-lg bg-surface-2 text-sm font-medium active:opacity-70 disabled:opacity-40"
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  )
 }
