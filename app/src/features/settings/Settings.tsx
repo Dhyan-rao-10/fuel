@@ -80,6 +80,7 @@ export function Settings() {
           {connected && <Row title="AI" detail="Which ones are working" onClick={() => setOpen('ai')} />}
           {connected && (
             <Row
+              opens={false}
               title={backingUp ? 'Backing up…' : 'Back up now'}
               detail={sync?.lastError ? <span className="text-bad">Last try failed: {sync.lastError}</span>
                 : sync?.lastSyncAt ? `Last backed up ${new Date(sync.lastSyncAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Not backed up yet'}

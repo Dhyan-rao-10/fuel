@@ -37,8 +37,8 @@ export function Onboarding({ onRestore }: { onRestore: () => void }) {
             <p className="pt-1 text-muted">Tell it about you and it sets your first target.</p>
           </div>
           <Field label="Your weight (kg)"><NumberInput value={kg} onChange={setKg} placeholder="68.5" /></Field>
-          <BodyFields p={p} set={set} />
           <GoalFields p={p} set={set} />
+          <BodyFields p={p} set={set} />
           <Button variant="ghost" className="w-full" onClick={onRestore}>I already use Fuel</Button>
         </div>
       </main>

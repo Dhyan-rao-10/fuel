@@ -76,7 +76,7 @@ export function AiSheet({ onClose }: { onClose: () => void }) {
     if (t) return t.ok ? [`Works, ${(t.ms / 1000).toFixed(1)} s`, 'text-good'] : ['Failed', 'text-bad']
     if (u.exhausted) return ['Used up today', 'text-warn']
     if (u.busy) return ['Busy', 'text-warn']
-    return [u.used ? `Used ${u.used}× today` : 'Ready', 'text-good']
+    return [u.used ? `Ready, used ${u.used}× today` : 'Ready', 'text-good']
   }
   return (
     <Sheet
