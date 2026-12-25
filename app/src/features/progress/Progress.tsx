@@ -1,18 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
-import { Button, Card, Empty, Field, Input, NumberInput, Segmented, Sheet } from '../../components/ui'
+import { Button, Card, Empty, Screen, ScreenTitle, Segmented, Sheet, Skeleton } from '../../components/ui'
 import { alive, db, SETTING } from '../../db/db'
 import { entryNutrients, useIntakeHistory, useSetting, useTargets, useTrend, useWeights, type StoredProfile } from '../../db/hooks'
-import { deleteWithUndo, logWeight } from '../../lib/actions'
 import { addDays, dayKey, dayRange, prettyDay, shortDay } from '../../lib/dates'
 import { fmt } from '../../lib/nutrients'
 import { goalPace } from '../../lib/tdee'
-import { trendOn, weeklyPace, weightProblem, type TrendPoint } from '../../lib/trend'
+import { weeklyPace } from '../../lib/trend'
+import { WeightSheet } from '../weight/WeightSheet'
 
 type Range = 30 | 90 | 365
 
-const axis = { fontSize: 11, fill: 'var(--muted)' }
+const axis = { fontSize: 12, fill: 'var(--muted)' }
+const tip = { contentStyle: { background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 12 }, labelFormatter: (l: unknown) => shortDay(String(l)) }
 
 export function Progress() {
   const [range, setRange] = useState<Range>(30)
@@ -53,115 +54,94 @@ export function Progress() {
   const goal = profile && latest ? goalPace(profile, latest.trend) : undefined
 
   return (
-    <div className="space-y-4 px-4 pb-6">
-      <header className="flex items-center justify-between pt-2">
-        <h1 className="text-2xl font-semibold">Progress</h1>
-        <Button variant="ghost" className="h-9 px-2" onClick={() => setLogging(dayKey())}>Log weight</Button>
-      </header>
-      <Segmented value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} options={[
-        { value: '30', label: '1 month' }, { value: '90', label: '3 months' }, { value: '365', label: '1 year' },
-      ]} />
+    <>
+      <Screen>
+        <ScreenTitle right={<button className="min-h-11 pl-3 font-semibold text-accent" onClick={() => setLogging(dayKey())}>Weigh in</button>}>Progress</ScreenTitle>
+        <Segmented className="mt-1" value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} options={[
+          { value: '30', label: '1 month' }, { value: '90', label: '3 months' }, { value: '365', label: '1 year' },
+        ]} />
+        {!weights || !history ? <Skeleton rows={6} /> : (
+          <div className="space-y-4 pt-4">
+            <Card>
+              <h2 className="font-semibold">Weight</h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className="tabular"><b className="text-2xl font-bold">{latest ? fmt(latest.trend, 1) : '–'}</b> kg</p>
+                {pace != null && <p className="tabular text-sm">{signed(pace)} kg a week</p>}
+              </div>
+              {pace != null && goal != null && <Pace pace={pace} goal={goal} early={weights.length > 0 && trend!.length < 35} />}
+              <div className="mt-3 h-52">
+                {weightData.length > 1 ? (
+                  <ResponsiveContainer>
+                    <ComposedChart data={weightData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                      <CartesianGrid stroke="var(--line)" vertical={false} />
+                      <XAxis dataKey="date" tickFormatter={shortDay} tick={axis} minTickGap={24} />
+                      <YAxis domain={['dataMin - 0.5', 'dataMax + 0.5']} tick={axis} tickFormatter={(v: number) => v.toFixed(1)} />
+                      <Tooltip {...tip} formatter={(v, n) => [`${Number(v).toFixed(1)} kg`, n === 'trend' ? 'Smoothed' : 'Weighed']} />
+                      <Scatter dataKey="kg" fill="var(--muted)" />
+                      <Line dataKey="trend" stroke="var(--accent)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                ) : <Empty>Weigh in on a few mornings to see your line.</Empty>}
+              </div>
+              {weightData.length > 1 && <p className="pt-2 text-xs text-muted">Dots are your weigh-ins. The line smooths out daily water swings.</p>}
+              {weights.length > 0 && <Button variant="ghost" className="mt-1 -mb-3 min-h-11 w-full text-base" onClick={() => setListing(true)}>All weigh-ins</Button>}
+            </Card>
 
-      <Card>
-        <div className="flex items-end justify-between">
-          <div>
-            <div className="text-sm text-muted">Trend weight</div>
-            <div className="tabular text-3xl font-semibold">{latest ? `${fmt(latest.trend, 1)} kg` : '–'}</div>
-          </div>
-          {pace != null && (
-            <div className="text-right text-sm">
-              <div className="tabular font-semibold">{signed(pace)} kg a week</div>
-              <div className="text-muted">over the last 3 weeks</div>
-            </div>
-          )}
-        </div>
-        {pace != null && goal != null && weights && <Pace pace={pace} goal={goal} early={weights.length > 0 && trend!.length < 35} />}
-        <div className="mt-3 h-52">
-          {weightData.length > 1 ? (
-            <ResponsiveContainer>
-              <ComposedChart data={weightData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-                <CartesianGrid stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="date" tickFormatter={shortDay} tick={axis} minTickGap={24} />
-                <YAxis domain={['dataMin - 0.5', 'dataMax + 0.5']} tick={axis} tickFormatter={(v: number) => v.toFixed(1)} />
-                <Tooltip
-                  contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 }}
-                  labelFormatter={(l) => shortDay(String(l))}
-                  formatter={(v, n) => [`${Number(v).toFixed(1)} kg`, n === 'trend' ? 'Trend' : 'Scale']}
-                />
-                <Scatter dataKey="kg" fill="var(--muted)" />
-                <Line dataKey="trend" stroke="var(--accent)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="pt-16 text-center text-sm text-muted">Weigh in each morning (after the loo, before food). The trend line ignores daily water swings.</p>
-          )}
-        </div>
-        {!!weights?.length && <Button variant="ghost" className="mt-1 -mb-2 h-9 w-full" onClick={() => setListing(true)}>All weigh-ins</Button>}
-      </Card>
+            <Card>
+              <h2 className="font-semibold">Eaten a day</h2>
+              <p className="tabular"><b className="text-2xl font-bold">{avgKcal != null ? fmt(avgKcal) : '–'}</b> kcal{avgProtein != null && <span className="text-muted"> · {fmt(avgProtein)} g protein</span>}</p>
+              {avgKcal != null && avgProtein != null && current && (
+                <p className="text-sm text-muted">Against your target: {gap(avgKcal - current.targets.kcal, 'kcal', 50)}, {gap(avgProtein - current.targets.protein, 'g protein', 5)}. From {logged.length} full day{logged.length === 1 ? '' : 's'}.</p>
+              )}
+              <Segmented className="mt-3" value={show} onChange={setShow} options={[{ value: 'kcal', label: 'Calories' }, { value: 'protein', label: 'Protein' }]} />
+              <div className="mt-3 h-44">
+                <ResponsiveContainer>
+                  <BarChart data={chart} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                    <CartesianGrid stroke="var(--line)" vertical={false} />
+                    <XAxis dataKey="date" tickFormatter={shortDay} tick={axis} minTickGap={24} />
+                    <YAxis tick={axis} />
+                    <Tooltip
+                      {...tip}
+                      formatter={(v, n) => (Number(v) > 0 ? [`${fmt(Number(v))} ${show === 'kcal' ? 'kcal' : 'g'}`, n === 'full' ? 'Eaten' : 'Eaten (not a full day)'] : [])}
+                      cursor={{ fill: 'var(--surface-2)' }}
+                    />
+                    {target != null && <ReferenceLine y={target} ifOverflow="extendDomain" stroke="var(--text)" strokeDasharray="4 4" />}
+                    <Bar dataKey="full" stackId="day" fill="var(--accent)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="partial" stackId="day" fill="var(--muted)" fillOpacity={0.45} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="pt-2 text-xs text-muted">The dashed line is your target.{chart.some((d) => d.partial > 0) && " Grey days aren't complete, so they don't count."}</p>
+            </Card>
 
-      <Card>
-        <div className="flex items-end justify-between">
-          <div>
-            <div className="text-sm text-muted">Average a day</div>
-            <div className="tabular text-2xl font-semibold">{avgKcal != null ? `${fmt(avgKcal)} kcal` : '–'}</div>
-          </div>
-          <div className="tabular text-right text-sm">
-            <div>{avgProtein != null ? `${fmt(avgProtein)} g protein` : ''}</div>
-            <div className="text-muted">{logged.length} full day{logged.length === 1 ? '' : 's'}</div>
-          </div>
-        </div>
-        {avgKcal != null && avgProtein != null && current && (
-          <p className="mt-2 text-sm text-muted">
-            Compared with today's target: {gap(avgKcal - current.targets.kcal, 'kcal', 50)}, {gap(avgProtein - current.targets.protein, 'g protein', 5)}.
-          </p>
-        )}
-        <Segmented className="mt-3" value={show} onChange={setShow} options={[{ value: 'kcal', label: 'Calories' }, { value: 'protein', label: 'Protein' }]} />
-        <div className="mt-3 h-44">
-          <ResponsiveContainer>
-            <BarChart data={chart} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-              <CartesianGrid stroke="var(--line)" vertical={false} />
-              <XAxis dataKey="date" tickFormatter={shortDay} tick={axis} minTickGap={24} />
-              <YAxis tick={axis} />
-              <Tooltip
-                contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 }}
-                labelFormatter={(l) => shortDay(String(l))}
-                formatter={(v, n) => (Number(v) > 0 ? [`${fmt(Number(v))} ${show === 'kcal' ? 'kcal' : 'g'}`, n === 'full' ? 'Eaten' : 'Eaten (not a full day)'] : [])}
-                cursor={{ fill: 'var(--surface-2)' }}
-              />
-              {target != null && <ReferenceLine y={target} ifOverflow="extendDomain" stroke="var(--accent)" strokeDasharray="4 4" />}
-              <Bar dataKey="full" stackId="day" fill={show === 'kcal' ? 'var(--carbs)' : 'var(--protein)'} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="partial" stackId="day" fill="var(--muted)" fillOpacity={0.45} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-        {chart.some((d) => d.partial > 0) && <p className="mt-2 text-xs text-muted">Grey: today, and days that weren't fully logged. They're left out of the averages.</p>}
-      </Card>
-
-      <Card>
-        <div className="text-sm text-muted">Estimated expenditure</div>
-        <div className="tabular text-2xl font-semibold">{current ? `${fmt(current.tdee)} kcal/day` : '–'}</div>
-        <p className="mt-1 text-sm text-muted">
-          Worked out weekly from what you eat and how your trend weight moves, so it already includes your gym sessions and daily activity.
-        </p>
-        {!!checkins?.length && (
-          <div className="mt-3 h-36">
-            <ResponsiveContainer>
-              <ComposedChart data={checkins.map((c) => ({ date: c.date, tdee: c.tdee, target: c.targets.kcal }))} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
-                <CartesianGrid stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="date" tickFormatter={shortDay} tick={axis} />
-                <YAxis domain={['dataMin - 100', 'dataMax + 100']} tick={axis} />
-                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 }} labelFormatter={(l) => shortDay(String(l))} />
-                <Line dataKey="tdee" name="Expenditure" stroke="var(--fat)" strokeWidth={2} isAnimationActive={false} />
-                <Line dataKey="target" name="Target" stroke="var(--accent)" strokeDasharray="4 4" isAnimationActive={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
+            <Card>
+              <h2 className="font-semibold">Burned a day</h2>
+              <p className="tabular"><b className="text-2xl font-bold">{current ? fmt(current.tdee) : '–'}</b> kcal</p>
+              <p className="text-sm text-muted">Worked out each week from what you eat and how your weight moves. Workouts are already in it.</p>
+              {!!checkins?.length && (
+                <>
+                  <div className="mt-3 h-36">
+                    <ResponsiveContainer>
+                      <ComposedChart data={checkins.map((c) => ({ date: c.date, tdee: c.tdee, target: c.targets.kcal }))} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
+                        <CartesianGrid stroke="var(--line)" vertical={false} />
+                        <XAxis dataKey="date" tickFormatter={shortDay} tick={axis} />
+                        <YAxis domain={['dataMin - 100', 'dataMax + 100']} tick={axis} />
+                        <Tooltip {...tip} />
+                        <Line dataKey="tdee" name="Burned" stroke="var(--accent)" strokeWidth={2.5} isAnimationActive={false} />
+                        <Line dataKey="target" name="Target" stroke="var(--text)" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="pt-2 text-xs text-muted">The dashed line is your target.</p>
+                </>
+              )}
+            </Card>
           </div>
         )}
-      </Card>
-
+      </Screen>
       {listing && <WeighIns weights={weights ?? []} onPick={setLogging} onClose={() => setListing(false)} />}
-      {logging && <WeightSheet key={logging} day={logging} weights={weights ?? []} trend={trend ?? []} onClose={() => setLogging(null)} />}
-    </div>
+      {logging && <WeightSheet key={logging} day={logging} onClose={() => setLogging(null)} />}
+    </>
   )
 }
 
@@ -178,7 +158,7 @@ const PACE_MARGIN = 0.2
 function Pace({ pace, goal, early }: { pace: number; goal: number; early: boolean }) {
   const diff = pace - goal
   const onPace = Math.abs(diff) <= PACE_MARGIN
-  const verdict = onPace ? 'On pace for your goal'
+  const verdict = onPace ? 'On track for your goal'
     : goal === 0 ? (diff > 0 ? 'Going up, not holding' : 'Going down, not holding')
     : Math.sign(pace) !== Math.sign(goal) ? 'Moving away from your goal'
     : Math.abs(pace) > Math.abs(goal) ? 'Faster than your goal' : 'Slower than your goal'
@@ -197,47 +177,14 @@ function WeighIns({ weights, onPick, onClose }: { weights: Weighed[]; onPick: (d
   const list = [...weights].sort((a, b) => b.date.localeCompare(a.date))
   return (
     <Sheet title="Weigh-ins" onClose={onClose}>
-      <div className="divide-y divide-line">
+      <div className="divide-y divide-line px-4">
         {list.map((w) => (
-          <button key={w.date} onClick={() => onPick(w.date)} className="flex w-full items-center justify-between px-4 py-3 text-left active:bg-surface">
+          <button key={w.date} onClick={() => onPick(w.date)} className="flex min-h-13 w-full items-center justify-between text-left active:opacity-60">
             <span>{prettyDay(w.date)}</span>
             <span className="tabular">{fmt(w.kg, 2)} kg</span>
           </button>
         ))}
         {!list.length && <Empty>No weigh-ins yet.</Empty>}
-      </div>
-    </Sheet>
-  )
-}
-
-function WeightSheet({ day, weights, trend, onClose }: { day: string; weights: Weighed[]; trend: TrendPoint[]; onClose: () => void }) {
-  const [date, setDate] = useState(day)
-  const saved = weights.find((w) => w.date === date)
-  const [kg, setKg] = useState<number | undefined>(saved?.kg)
-  const [problem, setProblem] = useState<string | null>(null)
-  const submit = async () => {
-    const p = weightProblem(kg, trendOn(trend, date))
-    if (p && (p.sure || problem !== p.message)) return setProblem(p.message)
-    await logWeight(date, kg!)
-    onClose()
-  }
-  return (
-    <Sheet
-      title={saved ? 'Edit weigh-in' : 'Log weight'}
-      onClose={onClose}
-      footer={
-        <div className="flex gap-2">
-          {saved && <Button variant="danger" onClick={async () => { await deleteWithUndo('weights', date, 'weigh-in'); onClose() }}>Delete</Button>}
-          <Button className="flex-1" disabled={!kg || !date} onClick={submit}>Save</Button>
-        </div>
-      }
-    >
-      <div className="space-y-4 p-4">
-        <Field label="Date">
-          <Input type="date" value={date} max={dayKey()} onChange={(e) => { setDate(e.target.value); setKg(weights.find((w) => w.date === e.target.value)?.kg); setProblem(null) }} />
-        </Field>
-        <Field label="Weight (kg)"><NumberInput autoFocus value={kg} onChange={setKg} /></Field>
-        {problem && <p className="text-sm text-warn">{problem}</p>}
       </div>
     </Sheet>
   )
